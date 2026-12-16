@@ -120,7 +120,7 @@ private fun HumidifierTile(
     val modes = humidifierModes(tile)
     val paint = paint(tile.onOff?.isOn, ownError = error, groupError = null)
     HomeDeviceTile(
-        anatomy = TileAnatomy(discoveredArt(tile), null, tile.name, null, "", error, tile.room),
+        anatomy = TileAnatomy(discoveredArt(tile), null, tile.name, null, humidifierFault(tile).orEmpty(), error, tile.room),
         paint = paint,
         polledAt = polledAt,
         now = now,
@@ -172,6 +172,9 @@ private fun HumidifierTile(
         },
     )
 }
+
+/** A dry or removed tank, said on the card; a healthy humidifier says nothing extra. */
+private fun humidifierFault(tile: Device): String? = tile.events["fault"]?.value?.takeIf { it != "ok" }?.let(::eventValue)
 
 /** Units identify the visible readings; accessibility retains the full measurement names. */
 @Composable
@@ -254,7 +257,9 @@ internal fun sheet(tile: Device, now: Instant, error: String?, controlledLight: 
     val light = switchLight(tile, listOfNotNull(controlledLight))
     val humidity = tile.ranges["humidity"].takeIf { tile.vendorType == "devices.types.humidifier" }
     val level = humidity?.bounds?.let { SheetLevel(humidity.value ?: it.min, it) }
-    val deviceReadings = discoveredReadings(tile).map { SheetReading(it.label, it.value, sheetAge(it.reading, now)) }
+    // Settings that have a control below are not repeated as readings above it.
+    val controlled = humidifierModes(tile).keys + humidifierToggles(tile).keys + listOfNotNull("humidity".takeIf { level != null })
+    val deviceReadings = discoveredReadings(tile, controlled).map { SheetReading(it.label, it.value, sheetAge(it.reading, now)) }
     val readings = listOfNotNull(light?.let { SheetReading("Свет гардероба", power(it.isOn), sheetAge(it.lastUpdated, now)) }) +
         deviceReadings
     return TileSheet(
@@ -266,6 +271,7 @@ internal fun sheet(tile: Device, now: Instant, error: String?, controlledLight: 
         actions = buildSet {
             if (canTogglePower(tile) || light != null) add(SheetAction.Power)
             if (humidifierModes(tile).isNotEmpty()) add(SheetAction.Mode)
+            if (humidifierToggles(tile).isNotEmpty()) add(SheetAction.Toggle)
             if (level != null) add(SheetAction.Level)
         },
         isOn = if (light != null) light.isOn else tile.onOff?.isOn,
@@ -273,6 +279,8 @@ internal fun sheet(tile: Device, now: Instant, error: String?, controlledLight: 
         levelLabel = "Целевая влажность",
         levelUnit = "%",
         modes = humidifierModes(tile),
+        modeTitles = mapOf("fan_speed" to "Интенсивность"),
+        toggles = humidifierToggles(tile),
         notUpdating = error,
     )
 }
@@ -280,7 +288,7 @@ internal fun sheet(tile: Device, now: Instant, error: String?, controlledLight: 
 /** Properties precede capabilities: a door contact is not the last relay command. */
 private data class DiscoveredReading(val label: String, val value: String, val reading: Reading)
 
-private fun discoveredReadings(tile: Device): List<DiscoveredReading> = buildList {
+private fun discoveredReadings(tile: Device, controlled: Set<String> = emptySet()): List<DiscoveredReading> = buildList {
     if (canTogglePower(tile)) tile.onOff?.let { add(DiscoveredReading("Питание", power(it.isOn), it.lastUpdated)) }
     tile.events.toSortedMap(compareBy<String> { if (it == "door" || it == "open" || it == "upper_button") 0 else 1 }.thenBy { it }).forEach { (instance, event) ->
         add(DiscoveredReading(propertyLabel(instance), eventValue(event.value), event.lastUpdated))
@@ -299,14 +307,14 @@ private fun discoveredReadings(tile: Device): List<DiscoveredReading> = buildLis
         add(DiscoveredReading(propertyLabel(instance), propertyValue(property.value, property.unit), property.lastUpdated))
     }
     if (!canTogglePower(tile)) tile.onOff?.let { add(DiscoveredReading("Питание", power(it.isOn), it.lastUpdated)) }
-    tile.ranges.forEach { (instance, range) ->
+    tile.ranges.filterKeys { it !in controlled }.forEach { (instance, range) ->
         val label = if (instance == "humidity" && tile.vendorType == "devices.types.humidifier") "Целевая влажность" else propertyLabel(instance)
         add(DiscoveredReading(label, propertyValue(range.value, range.unit), range.lastUpdated))
     }
-    tile.modes.forEach { (instance, mode) ->
+    tile.modes.filterKeys { it !in controlled }.forEach { (instance, mode) ->
         add(DiscoveredReading(capabilityLabel(instance), mode.current?.let(::capabilityLabel) ?: "Нет данных", mode.lastUpdated))
     }
-    tile.toggles.forEach { (instance, toggle) ->
+    tile.toggles.filterKeys { it !in controlled }.forEach { (instance, toggle) ->
         add(DiscoveredReading(capabilityLabel(instance), power(toggle.isOn), toggle.lastUpdated))
     }
 }
@@ -334,6 +342,7 @@ private fun propertyLabel(instance: String): String = when (instance) {
     "power" -> "Мощность"
     "amperage" -> "Ток"
     "door", "open" -> "Дверь"
+    "fault" -> "Состояние"
     "serviceability" -> "Исправность"
     "button" -> "Кнопка"
     "upper_button" -> "Верхняя клавиша"
@@ -353,6 +362,9 @@ internal fun eventValue(value: String?): String = when (value) {
     "ajar" -> "Приоткрыта"
     "locked" -> "Заперта"
     "ok" -> "В порядке"
+    "water_shortage" -> "Нет воды"
+    "tank_removed" -> "Бак снят"
+    "error" -> "Ошибка устройства"
     "damaged" -> "Повреждение"
     "mechanical_interference" -> "Механическая помеха"
     "abnormal_tongue" -> "Ошибка ригеля"

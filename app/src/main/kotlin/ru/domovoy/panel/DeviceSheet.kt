@@ -220,20 +220,19 @@ private fun SheetControls(
     if (sheet.actions.isEmpty()) return
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     val level = sheet.level
+    // Power is the sheet's first, labelled action rather than a bare glyph beside a slider.
+    if (SheetAction.Power in sheet.actions) {
+        TilePowerButton(
+            deviceName = sheet.name,
+            room = sheet.room,
+            isOn = sheet.isOn == true,
+            mood = mood(sheet.isOn, sheet.notUpdating),
+            onToggle = onToggle,
+            enabled = enabled,
+            text = if (sheet.isOn == true) "Выключить" else "Включить",
+        )
+    }
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        if (SheetAction.Power in sheet.actions) {
-            Box(modifier = Modifier.touchable(), contentAlignment = Alignment.CenterStart) {
-                TilePowerButton(
-                    deviceName = sheet.name,
-                    room = sheet.room,
-                    isOn = sheet.isOn == true,
-                    mood = mood(sheet.isOn, sheet.notUpdating),
-                    onToggle = onToggle,
-                    enabled = enabled,
-                )
-            }
-            Spacer(modifier = Modifier.width(SHEET_GAP))
-        }
         if (level != null) {
             LevelControl(
                 id = sheet.id,
@@ -268,7 +267,7 @@ private fun SheetControls(
             }
         }
     }
-    if (SheetAction.Mode in sheet.actions) ModeControls(sheet.modes, onSetMode, enabled)
+    if (SheetAction.Mode in sheet.actions) ModeControls(sheet.modes, onSetMode, enabled, sheet.modeTitles)
     if (SheetAction.Toggle in sheet.actions) ToggleControls(sheet.toggles, onSetToggle, enabled)
     if (SheetAction.Color in sheet.actions) {
         ColorControls(sheet.color?.scenes.orEmpty(), onSetRgb = onSetRgb, onSetScene = onSetScene, enabled = enabled, color = sheet.color)

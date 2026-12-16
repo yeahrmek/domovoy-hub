@@ -19,11 +19,13 @@ import kotlinx.serialization.json.jsonPrimitive
 import ru.domovoy.core.Bounds
 import ru.domovoy.core.Device
 import ru.domovoy.core.DeviceKind
+import ru.domovoy.core.EventProperty
 import ru.domovoy.core.FloatProperty
 import ru.domovoy.core.Mode
 import ru.domovoy.core.OnOff
 import ru.domovoy.core.Range
 import ru.domovoy.core.Reading
+import ru.domovoy.core.Toggle
 import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -84,14 +86,12 @@ class XiaomiLanClient(
             val (service, property) = PROPERTIES[index]
             it["code"]?.jsonPrimitive?.intOrNull == 0 && it["siid"]?.jsonPrimitive?.intOrNull == service && it["piid"]?.jsonPrimitive?.intOrNull == property
         }?.get("value") as? JsonPrimitive
-        val fault = value(1)?.intOrNull ?: throw IOException("Нет состояния исправности увлажнителя")
-        if (fault != 0) {
-            val reason = when (fault) {
-                1 -> "В увлажнителе закончилась вода"
-                2 -> "Бак увлажнителя снят"
-                else -> "Увлажнитель сообщил об ошибке"
-            }
-            throw IOException(reason)
+        // A dry or removed tank is the device's state, not a failed read: power and target stay current.
+        val fault = when (value(1)?.intOrNull ?: throw IOException("Нет состояния исправности увлажнителя")) {
+            0 -> "ok"
+            1 -> "water_shortage"
+            2 -> "tank_removed"
+            else -> "error"
         }
         val power = value(0)?.booleanOrNull ?: throw IOException("Нет состояния питания увлажнителя")
         val mode = value(2)?.intOrNull?.let { MODES.entries.firstOrNull { mode -> mode.value == it }?.key }
@@ -103,6 +103,11 @@ class XiaomiLanClient(
             onOff = OnOff(power, at),
             ranges = base.ranges + ("humidity" to Range(target, Bounds(40.0, 80.0, 1.0), "unit.percent", at)),
             modes = base.modes + ("fan_speed" to Mode(mode, MODES.keys.toList(), at)),
+            // Older firmware may not answer these; the switch is then absent rather than guessed.
+            toggles = base.toggles + SWITCHES.keys.withIndex().mapNotNull { (offset, instance) ->
+                value(REQUIRED + offset)?.booleanOrNull?.let { instance to Toggle(it, at) }
+            },
+            events = base.events + ("fault" to EventProperty(fault, at)),
             properties = base.properties + mapOf(
                 "humidity" to FloatProperty(value(4)?.doubleOrNull?.takeIf { it.isFinite() && it in 0.0..100.0 }, at, "unit.percent"),
                 "temperature" to FloatProperty(value(5)?.doubleOrNull?.takeIf { it.isFinite() }, at, "unit.temperature.celsius"),
@@ -113,28 +118,34 @@ class XiaomiLanClient(
 
     suspend fun setHumidity(id: String, percent: Double): Result<Unit> = result {
         require(percent.isFinite() && percent in 40.0..80.0 && percent % 1.0 == 0.0) { "Влажность должна быть целым числом от 40 до 80%" }
-        write(id, 6, JsonPrimitive(percent.toInt()))
+        write(id, HUMIDIFIER, 6, JsonPrimitive(percent.toInt()))
     }
 
     suspend fun setMode(id: String, value: String): Result<Unit> = result {
         val mode = MODES[value] ?: throw IllegalArgumentException("Режим недоступен")
-        write(id, 5, JsonPrimitive(mode))
+        write(id, HUMIDIFIER, 5, JsonPrimitive(mode))
     }
 
-    suspend fun setOn(id: String, on: Boolean): Result<Unit> = result { write(id, 1, JsonPrimitive(on)) }
+    suspend fun setOn(id: String, on: Boolean): Result<Unit> = result { write(id, HUMIDIFIER, 1, JsonPrimitive(on)) }
 
-    private suspend fun write(id: String, property: Int, value: JsonElement) {
+    /** Indicator light or sound, each a writable boolean in its own specification service. */
+    suspend fun setToggle(id: String, instance: String, on: Boolean): Result<Unit> = result {
+        val (service, property) = SWITCHES[instance] ?: throw IllegalArgumentException("Переключатель недоступен")
+        write(id, service, property, JsonPrimitive(on))
+    }
+
+    private suspend fun write(id: String, service: Int, property: Int, value: JsonElement) {
         val device = configuration().singleOrNull { it.id == id } ?: throw IOException("Прямое подключение увлажнителя не настроено")
         val params = mapOf(
             "did" to JsonPrimitive(device.deviceId.ifBlank { "control" }),
-            "siid" to JsonPrimitive(2),
+            "siid" to JsonPrimitive(service),
             "piid" to JsonPrimitive(property),
             "value" to value,
         )
         val response = request(id, "set_properties", JsonArray(listOf(JsonObject(params))))
         val result = response["result"] as? JsonArray
         val accepted = result?.singleOrNull()?.jsonObject
-        if (accepted == null || accepted["code"]?.jsonPrimitive?.intOrNull != 0 || accepted["siid"]?.jsonPrimitive?.intOrNull != 2 || accepted["piid"]?.jsonPrimitive?.intOrNull != property) {
+        if (accepted == null || accepted["code"]?.jsonPrimitive?.intOrNull != 0 || accepted["siid"]?.jsonPrimitive?.intOrNull != service || accepted["piid"]?.jsonPrimitive?.intOrNull != property) {
             throw IOException("Увлажнитель отклонил команду")
         }
     }
@@ -194,4 +205,12 @@ class XiaomiLanClient(
 }
 
 private val MODES = linkedMapOf("low" to 1, "medium" to 2, "high" to 3, "auto" to 4)
-private val PROPERTIES = listOf(2 to 1, 2 to 2, 2 to 5, 2 to 6, 3 to 1, 3 to 7)
+private const val HUMIDIFIER = 2
+
+/** Specification services 5 (alarm, i.e. sound) and 6 (indicator light), property 1 each. */
+private val SWITCHES = linkedMapOf("sound" to (5 to 1), "indicator" to (6 to 1))
+
+/** Power, fault, intensity and target, then measured humidity and temperature; the read fails without them. */
+private val CORE = listOf(2 to 1, 2 to 2, 2 to 5, 2 to 6, 3 to 1, 3 to 7)
+private val REQUIRED = CORE.size
+private val PROPERTIES = CORE + SWITCHES.values

@@ -59,6 +59,30 @@ disposable once this change has been reviewed and physical notification delivery
 confirmed. The latest private tablet UI hierarchy is at
 `/data/local/tmp/domovoy-mihome/window.xml`; it can be removed after the device checks finish.
 
+## Humidifier indicator, sound and tank state, 2026-12-16
+
+The direct client now also reads the jsq5 specification's **service 5, property 1** (`alarm`, the
+beep, labelled **Звук**) and **service 6, property 1** (indicator light, **Индикатор**), both
+`bool`, read/write. These come from the official
+[device specification](https://miot-spec.org/miot-spec-v2/instance?type=urn:miot-spec-v2:device:humidifier:0000A00E:deerma-jsq5:1)
+read on 2026-12-16, which also lists service 7 (`water-shortage-fault`, `the-tank-filed`,
+read-only) and no child lock. A switch appears in details only when the device answers its
+property with code 0; an unsupported property leaves the switch absent and the read healthy.
+Writes use `set_properties` with that service and are confirmed by a fresh read, like the other
+writes.
+
+**Not yet verified on the units:** no tablet was reachable on 2026-12-16, so neither a live read of
+services 5/6 nor a write was performed. Check both on the wall tablet and record a redacted
+response here before relying on them.
+
+Fault (service 2, property 2) is no longer a read failure. A dry (`1`) or removed (`2`) tank is
+fresh device state: power, target and readings stay current, the card says **Нет воды** or
+**Бак снят**, and details show **Состояние**. Unknown non-zero codes read **Ошибка устройства**.
+
+Details now lead with a labelled **Включить / Выключить** action (all device sheets share it), title
+the intensity section **Интенсивность**, and no longer repeat the target and intensity as readings
+above their controls.
+
 ## Direct humidifier LAN control, 2026-11-08
 
 Both `deerma.humidifier.jsq5` units now have direct miIO/MIoT support in the panel. The existing

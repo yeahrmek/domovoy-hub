@@ -115,6 +115,8 @@ internal data class TileSheet(
     val levelUnit: String = "%",
     /** Enumerated and boolean controls, exactly as this device advertised them. */
     val modes: Map<String, Mode> = emptyMap(),
+    /** Section titles where a device names a shared instance differently, such as humidifier intensity. */
+    val modeTitles: Map<String, String> = emptyMap(),
     val toggles: Map<String, Toggle> = emptyMap(),
     /** Color metadata for an RGB/scene surface. Kelvin remains read-only until a live write reflects. */
     val color: ColorSetting? = null,

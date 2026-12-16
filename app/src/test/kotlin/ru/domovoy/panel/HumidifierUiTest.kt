@@ -8,10 +8,12 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -43,11 +45,13 @@ import org.robolectric.annotation.GraphicsMode
 import ru.domovoy.core.Bounds
 import ru.domovoy.core.Device
 import ru.domovoy.core.DeviceKind
+import ru.domovoy.core.EventProperty
 import ru.domovoy.core.FloatProperty
 import ru.domovoy.core.Mode
 import ru.domovoy.core.OnOff
 import ru.domovoy.core.Range
 import ru.domovoy.core.Reading
+import ru.domovoy.core.Toggle
 import ru.domovoy.panelDarkScheme
 import ru.domovoy.panelLightScheme
 import ru.domovoy.panelTypography
@@ -152,6 +156,42 @@ class HumidifierUiTest {
     }
 
     @Test
+    fun `details lead with a labelled power action and switch indicator and sound without repeating controls`() {
+        val power = mutableListOf<String>()
+        val switches = mutableListOf<Triple<String, String, Boolean>>()
+        val local = directDevice().copy(
+            toggles = mapOf("indicator" to Toggle(true, reading), "sound" to Toggle(false, reading)),
+            events = mapOf("fault" to EventProperty("ok", reading)),
+        )
+        render(device = local, onToggle = { power += it }, onSwitch = { id, instance, on -> switches += Triple(id, instance, on) })
+        cardTextNode("Увлажнитель", useUnmergedTree = true).performTouchInput { click() }
+        compose.onNode(hasText("Включить") and hasContentDescription("Питание: Увлажнитель, Спальня") and !roomCard).assertIsOff().performClick()
+        assertEquals(listOf("humidifier"), power)
+        compose.onNodeWithText("Интенсивность").assertExists()
+        compose.onNodeWithText("Вентилятор").assertDoesNotExist()
+        compose.onAllNodes(hasText("Целевая влажность") and !roomCard).assertCountEquals(1)
+        compose.onNodeWithText("Состояние").assertExists()
+        compose.onNodeWithText("В порядке").assertExists()
+        compose.onNode(hasText("Индикатор") and !roomCard).assertIsOn().performClick()
+        compose.onNode(hasText("Звук") and !roomCard).assertIsOff().performClick()
+        assertEquals(listOf(Triple("humidifier", "indicator", false), Triple("humidifier", "sound", true)), switches)
+        capture("switches-details-light")
+    }
+
+    @Test
+    fun `an empty tank is said on the card and in details without a stale-update warning`() {
+        val local = directDevice().copy(events = mapOf("fault" to EventProperty("water_shortage", reading)))
+        render(
+            discovered = DiscoveredPanelState(tiles = listOf(local), localIds = setOf(local.id), localPolledAt = mapOf(local.id to Flat.NOW)),
+        )
+        cardTextNode("Нет воды", useUnmergedTree = true).assertExists()
+        capture("empty-tank-card-light")
+        cardTextNode("Увлажнитель", useUnmergedTree = true).performTouchInput { click() }
+        compose.onNode(hasText("Нет воды") and !roomCard).assertExists()
+        compose.onNode(hasText("Нет обновления", substring = true)).assertDoesNotExist()
+    }
+
+    @Test
     @Config(qualifiers = "w375dp-h851dp-port-340dpi")
     fun `pending direct target and modes are disabled in dark theme with large text`() {
         render(device = directDevice(), dark = true, pending = true, fontScale = 1.5f)
@@ -227,6 +267,7 @@ class HumidifierUiTest {
         onToggle: (String) -> Unit = {},
         onMode: (String, String, String) -> Unit = { _, _, _ -> },
         onHumidity: (String, Double) -> Unit = { _, _ -> },
+        onSwitch: (String, String, Boolean) -> Unit = { _, _, _ -> },
         discovered: DiscoveredPanelState? = null,
     ) {
         compose.setContent {
@@ -242,6 +283,7 @@ class HumidifierUiTest {
                             onToggleDiscovered = onToggle,
                             onSetDiscoveredMode = onMode,
                             onSetDiscoveredHumidity = onHumidity,
+                            onSetDiscoveredToggle = onSwitch,
                         )
                     }
                 }
