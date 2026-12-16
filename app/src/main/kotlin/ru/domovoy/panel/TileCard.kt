@@ -238,9 +238,12 @@ private val POWER_BUTTON_SIZE = 32.dp
 /** The power symbol inside that disc. */
 private val POWER_GLYPH_SIZE = 20.dp
 
+/** The detail sheet's power disc: the whole touch target is the disc, with no action word beside it. */
+private val LARGE_POWER_GLYPH_SIZE = 32.dp
+
 /**
- * Power is a small disc, softly lime only when confirmed on; the 64 dp box around it is the
- * touch target. With [text] the disc is followed by the action word and the whole row toggles.
+ * Power is a disc, filled with the panel's highlight only when confirmed on; on a tile the 64 dp box
+ * around the small disc is the touch target. [large] fills that box with the disc for the detail sheet.
  */
 @Composable
 internal fun TilePowerButton(
@@ -251,57 +254,49 @@ internal fun TilePowerButton(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    /** Visible action word for the detail sheet; tiles keep the bare glyph. */
-    text: String? = null,
+    large: Boolean = false,
 ) {
     val label = stringResource(R.string.device_power, listOfNotNull(deviceName, room).joinToString(", "))
     val accented = TileMark.Power in marks(mood)
     val compact = LocalCompactPanelCard.current
-    val container =
-        if (accented) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
-    val glyph = if (accented) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    val idle = if (large) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerHigh
+    val container = if (accented) highlightContainer() else idle
+    val glyph = if (accented) onHighlight() else MaterialTheme.colorScheme.onSurfaceVariant
     val alpha = if (enabled) 1f else 0.38f
-    val toggle = Modifier
-        .semantics { contentDescription = label }
-        .toggleable(
-            value = isOn,
-            enabled = enabled,
-            role = Role.Switch,
-            onValueChange = { onToggle() },
-        )
-    val disc: @Composable () -> Unit = {
+    val discSize = when {
+        large -> MIN_TOUCH
+        compact -> 30.dp
+        else -> POWER_BUTTON_SIZE
+    }
+    val glyphSize = when {
+        large -> LARGE_POWER_GLYPH_SIZE
+        compact -> 18.dp
+        else -> POWER_GLYPH_SIZE
+    }
+    Box(
+        // Leave a fractional-dp reserve for pixel rounding at non-integer screen densities.
+        modifier = modifier.size(MIN_TOUCH + 0.25.dp)
+            .semantics { contentDescription = label }
+            .toggleable(
+                value = isOn,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = { onToggle() },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
         Box(
-            modifier = Modifier.size(if (compact) 30.dp else POWER_BUTTON_SIZE).clip(CircleShape).background(container.copy(alpha = alpha)),
+            modifier = Modifier.size(discSize).clip(CircleShape).background(container.copy(alpha = alpha)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_power_settings_new),
                 contentDescription = null,
-                modifier = Modifier.size(if (compact) 18.dp else POWER_GLYPH_SIZE),
+                modifier = Modifier.size(glyphSize),
                 tint = glyph.copy(alpha = alpha),
             )
         }
     }
-    if (text != null) {
-        Row(
-            modifier = modifier
-                .heightIn(min = MIN_TOUCH)
-                .clip(RoundedCornerShape(10.dp))
-                .then(toggle)
-                .padding(end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            disc()
-            Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha))
-        }
-        return
-    }
-    Box(
-        // Leave a fractional-dp reserve for pixel rounding at non-integer screen densities.
-        modifier = modifier.size(MIN_TOUCH + 0.25.dp).then(toggle),
-        contentAlignment = Alignment.Center,
-    ) { disc() }
 }
 
 /** An outlined secondary action at the end of the art row; wide tiles have room for one. */

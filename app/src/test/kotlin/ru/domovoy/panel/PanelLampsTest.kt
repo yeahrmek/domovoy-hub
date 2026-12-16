@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -73,7 +74,7 @@ class PanelLampsTest {
         assertEquals(listOf("light-01", "light-07"), commands)
         icon(1).assertIsOn()
         icon(7).assertIsOff()
-        compose.onNodeWithText("Готово").assertDoesNotExist()
+        compose.onNode(isDialog()).assertDoesNotExist()
         compose.runOnIdle {
             bulbs.value = sevenLamps.copy(tiles = sevenLamps.tiles.map { it.copy(isOn = it.id == "light-07") })
         }

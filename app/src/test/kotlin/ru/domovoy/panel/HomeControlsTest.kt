@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -230,7 +231,7 @@ class HomeControlsTest {
         compose.onNodeWithText("Связь:", substring = true).assertDoesNotExist()
         home(hasContentDescription(card)).performTouchInput { click(Offset(32.dp.toPx(), 32.dp.toPx())) }
         if (groupedLamp != null) home(hasContentDescription(groupedLamp)).performScrollTo().performClick()
-        compose.onNodeWithText("Готово").assertIsDisplayed()
+        compose.onNode(isDialog()).assertIsDisplayed()
         compose.onNodeWithText(age).assertDoesNotExist()
         compose.onNodeWithText("Только что").assertDoesNotExist()
     }

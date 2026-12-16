@@ -33,7 +33,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -165,7 +164,7 @@ private val STEP_PILL_HEIGHT = 40.dp
 /** Both conventional knob shapes share the same continuous horizontal colour scale. */
 internal enum class LevelThumbShape { Round, Oval }
 
-/** The rail is a light-to-rich peach scale; the high-contrast knob indicates the selected value. */
+/** The rail fills with the panel's highlight up to the knob and stays neutral past it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SlimSlider(
@@ -177,7 +176,10 @@ internal fun SlimSlider(
     enabled: Boolean = true,
     thumbShape: LevelThumbShape = LevelThumbShape.Oval,
 ) {
-    val gradient = Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.tertiaryFixed, MaterialTheme.colorScheme.tertiaryFixedDim))
+    val filled = highlightContainer()
+    val empty = MaterialTheme.colorScheme.surfaceContainerHighest
+    val span = valueRange.endInclusive - valueRange.start
+    val fraction = if (span > 0f) ((value - valueRange.start) / span).coerceIn(0f, 1f) else 0f
     val outline = MaterialTheme.colorScheme.onSurfaceVariant
     val paper = MaterialTheme.colorScheme.surfaceBright
     val railOutline = MaterialTheme.colorScheme.outlineVariant
@@ -203,7 +205,11 @@ internal fun SlimSlider(
                 val trackHeight = 16.dp.toPx()
                 val y = (size.height - trackHeight) / 2
                 drawRoundRect(railOutline.copy(alpha = opacity), topLeft = Offset(0f, y - 1.dp.toPx()), size = Size(size.width, trackHeight + 2.dp.toPx()), cornerRadius = CornerRadius(9.dp.toPx()))
-                drawRoundRect(brush = gradient, topLeft = Offset(0f, y), size = Size(size.width, trackHeight), cornerRadius = CornerRadius(8.dp.toPx()), alpha = opacity)
+                val corner = CornerRadius(8.dp.toPx())
+                drawRoundRect(empty, topLeft = Offset(0f, y), size = Size(size.width, trackHeight), cornerRadius = corner, alpha = opacity)
+                // At least the rounded cap stays filled, so the bottom of the range still reads as a value.
+                val filledWidth = (size.width * fraction).coerceAtLeast(trackHeight)
+                drawRoundRect(filled, topLeft = Offset(0f, y), size = Size(filledWidth, trackHeight), cornerRadius = corner, alpha = opacity)
             }
         },
     )

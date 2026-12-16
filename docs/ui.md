@@ -106,7 +106,7 @@ smoothness change is accepted.
   on; off and disabled controls remain distinguishable. The Aqara lock has no write action.
 - Device details show the same app mark, verified capabilities and current readings. They retain the
   mounted panel beneath a scrim, fit up to 94% of the panel height and scroll when necessary.
-  System Back, outside tap and the explicit dismiss action close them; incoming calls also close
+  System Back and an outside tap close them (there is no close button); incoming calls also close
   them. No panel overlay changes Domonap's incoming-call priority.
 - The panel follows the tablet's system screen timeout and allows the screen to turn off
   after inactivity.
@@ -1377,10 +1377,18 @@ is looked up again each frame, which also means **the sheet starts no poll of it
 metered by the month, and a sheet that read faster while open would spend that allowance on being
 looked at. An id matching nothing draws nothing.
 
-The controls carry no words of their own — the reading directly above names them, exactly as a
-tile's unlabelled switch is named by the status line under it. The one word on the sheet that is not
-a reading or an action is `done`, which closes it, and it is not called "close" because the curtain's
-own action is.
+**A value is said once.** Power is an icon-only disc in the heading, lit when the device reported
+on; the slider prints its own number; a selected speed is its lit button. `SheetReading.shownBy`
+names that control, and `printedReadings` drops the reading while the control is on the sheet. An
+unknown power state and an offline recuperator's "no connection" are still written out. What is
+left is a row of outlined cells, an icon and a value each (the label is the icon's accessibility
+name), with a short label only where no icon is clear. They and every button row share the full
+width. There is no close button: a tap on the dimmed wall around the sheet (`SHEET_DISMISS`, its
+accessibility name) or system Back closes it, as do the idle reset and an intercom call.
+
+**One highlight.** Everything selected or on — modes, switches, power, the filled part of a slider —
+is `highlightContainer()`, the scheme's `primaryFixed` lime, on tiles and sheet alike. The pale
+`primaryContainer` it replaced was hard to tell from an idle button at arm's length.
 
 ## Compose APIs
 
@@ -1610,9 +1618,8 @@ out wrong. None of them can be settled from a screenshot.
   size the disc's lamp was already defended at, not measured at four metres.
 - **The device sheet has never been opened on the wall.** Two numbers in it are guesses and are one
   constant each: `SCRIM_ALPHA` at 0.6, which is meant to leave the tiles behind it legible while
-  putting the sheet unmistakably in front, and `LABEL_WIDTH` at 220 dp, which lines the values up
-  and holds the longest label the flat produces (`temperature`). Both look right in the two recorded
-  captures and neither has been seen from four metres, or behind the blue light filter — which is
+  putting the sheet unmistakably in front. It looks right in the two recorded captures and has not
+  been seen from four metres, or behind the blue light filter — which is
   exactly what erodes a low-contrast neutral. The sheet is also anchored to the bottom of a
   head-height panel, which is the half of the screen a hand reaches most easily and the half the
   eye finds last; nobody has stood in front of it to say whether that is right.
