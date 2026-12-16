@@ -654,3 +654,29 @@ lint and `assembleDebug` passed. After the first poll, the four responding units
 only the bedroom entry showed no connection. Tapping its compact icon opened its own details
 with the precise missing-LAN-device reason. Group expansion/collapse and device actions remain
 separate touch targets. No physical power or speed command was issued during this verification.
+
+## Airflow and sleep controls, checked on a unit — 2026-12-16
+
+Recuperator details now offer **Режим воздуха** (`in_mode` 111 Приток, `out_mode` 112 Вытяжка,
+`auto_mode` 113 Рекуперация) and **Сон** (`sleep_mode` 104), below speed, which now sits directly
+under power. They use the existing LAN command 13 (one boolean DP) or the cloud issue route, need
+freshly read power **on**, skip an already reported value, never resend after a transport error,
+and are confirmed by re-reading.
+
+Checked through the installed panel on the wall tablet, on «Бризер зал» (on, low speed, supply):
+
+| Action | What the device then reported |
+| --- | --- |
+| Вытяжка | `112` on, `111` cleared by the device, speed unchanged, within ~3 s |
+| Приток | restored, `112` cleared |
+| Сон on | `104` on; **all three speeds and all airflow modes cleared**; panel shows «Скорость не задана» |
+| Сон off | previous speed and airflow restored by the device |
+| Humidity preset `105` on | on; speed and airflow unchanged |
+| Humidity preset `105` off | **ignored**; still on after the ~30 s confirmation window («Нет подтверждения») |
+| Сон on → off | cleared `105` while asleep, then restored it with speed and airflow |
+
+So airflow modes are mutually exclusive, like speeds, and sleep is a separate mode that suspends
+both. **Humidity presets are not offered:** once set, neither a `false` write nor sleep returns a
+unit to "no preset", so a panel button would be one-way. The LAN and cloud clients refuse
+`huimidity_*` writes. The test left «Бризер зал» on preset `105` (Low); its original state was no
+preset, which has to be restored from Smart Life or the unit. What the presets do was not measured.

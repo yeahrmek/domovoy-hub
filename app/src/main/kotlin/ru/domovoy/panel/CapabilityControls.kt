@@ -73,6 +73,11 @@ internal fun capabilityLabel(value: String): String = when (value) {
     "rest" -> "Отдых"
     "movie" -> "Кино"
     "sunrise" -> "Рассвет"
+    "airflow" -> "Режим воздуха"
+    "in_mode" -> "Приток"
+    "out_mode" -> "Вытяжка"
+    "auto_mode" -> "Рекуперация"
+    "sleep_mode" -> "Сон"
     else -> value.replace('_', ' ').replaceFirstChar { it.uppercase() }
 }
 
@@ -81,7 +86,7 @@ internal fun capabilityGlyph(
     instance: String,
     value: String,
 ): Int = when (instance) {
-    "fan_speed" -> R.drawable.ic_mode_fan
+    "fan_speed", "airflow" -> R.drawable.ic_mode_fan
     "swing" -> R.drawable.ic_mode_swing
     "thermostat" ->
         when (value) {
@@ -98,6 +103,7 @@ internal fun capabilityGlyph(
 internal fun toggleGlyph(instance: String): Int = when (instance) {
     "ionization" -> R.drawable.ic_ionization
     "keep_warm" -> R.drawable.ic_keep_warm
+    "sleep_mode" -> R.drawable.ic_scene_rest
     "backlight", "indicator" -> R.drawable.ic_backlight
     "sound" -> R.drawable.ic_volume
     else -> R.drawable.ic_mode_auto
@@ -119,7 +125,7 @@ internal fun ModeControls(
     enabled: Boolean = true,
     titles: Map<String, String> = emptyMap(),
 ) {
-    val order = listOf("thermostat", "fan_speed", "swing")
+    val order = listOf("thermostat", "fan_speed", "swing", "airflow")
     modes.entries.sortedBy { order.indexOf(it.key).let { index -> if (index < 0) Int.MAX_VALUE else index } }
         .forEach { (instance, mode) ->
             ControlSection(titles[instance] ?: capabilityLabel(instance)) {

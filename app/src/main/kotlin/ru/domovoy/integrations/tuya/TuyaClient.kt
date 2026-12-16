@@ -149,6 +149,16 @@ class TuyaClient(
         issue(deviceId, mapOf(code to true)).getOrThrow()
     }.onFailure { if (it is CancellationException) throw it }
 
+    /** Same issue route as speed; only the thing model's writable setting datapoints are accepted. */
+    override suspend fun setSetting(
+        deviceId: String,
+        code: String,
+        on: Boolean,
+    ): Result<Unit> = runCatching {
+        require(code in SETTINGS) { "unsupported recuperator setting: $code" }
+        issue(deviceId, mapOf(code to on)).getOrThrow()
+    }.onFailure { if (it is CancellationException) throw it }
+
     private suspend fun issue(
         deviceId: String,
         properties: Map<String, Boolean>,

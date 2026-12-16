@@ -59,7 +59,7 @@ internal fun sheetActions(subject: SheetSubject): Set<SheetAction> = when (subje
 
     SheetSubject.Curtain -> setOf(SheetAction.Level, SheetAction.Open, SheetAction.Close)
     SheetSubject.Bulb -> setOf(SheetAction.Power, SheetAction.Level, SheetAction.Color)
-    SheetSubject.Recuperator -> setOf(SheetAction.Power, SheetAction.Speed)
+    SheetSubject.Recuperator -> setOf(SheetAction.Power, SheetAction.Speed, SheetAction.Mode, SheetAction.Toggle)
 }
 
 /** The detail-sheet type for a controllable tile. */
@@ -125,6 +125,8 @@ internal data class TileSheet(
     val selectedFanSpeeds: List<FanSpeed> = emptyList(),
     /** The same short failure reason shown on the tile. */
     val notUpdating: String?,
+    /** Modes and switches the device ignores while off stay disabled until power is confirmed. */
+    val settingsNeedPower: Boolean = false,
 )
 
 /** The word every tile on this wall uses for a value the vendor has never sent. */
@@ -242,6 +244,8 @@ internal fun sheet(
     groupError: String?,
 ): TileSheet {
     val offline = tile.online == false
+    val modes = recuperatorModes(tile.settings)
+    val toggles = tile.settings.filterKeys { it == "sleep_mode" }
     return TileSheet(
         id = tile.id,
         name = tile.name,
@@ -271,17 +275,35 @@ internal fun sheet(
         ),
         actions =
         if (offline) {
-            sheetActions(subject(tile)) - SheetAction.Speed
+            sheetActions(subject(tile)) - setOf(SheetAction.Speed, SheetAction.Mode, SheetAction.Toggle)
         } else {
-            sheetActions(subject(tile))
+            sheetActions(subject(tile)).availableModes(modes).availableToggles(toggles)
         },
         isOn = tile.isOn,
         level = null,
+        modes = modes,
+        toggles = toggles,
         fanSpeeds = if (offline) emptyList() else FanSpeed.entries,
         selectedFanSpeeds = if (offline) emptyList() else tile.speeds,
         notUpdating = tile.error ?: groupError,
+        settingsNeedPower = true,
     )
 }
+
+/**
+ * Airflow is three booleans; one is selected only when exactly one is on. Humidity presets are not
+ * offered: on the unit a set preset ignores `false`, so the panel could never return it to none.
+ */
+private val RECUPERATOR_CHOICES = mapOf(
+    "airflow" to listOf("in_mode", "out_mode", "auto_mode"),
+)
+
+private fun recuperatorModes(settings: Map<String, Toggle>): Map<String, Mode> = RECUPERATOR_CHOICES.mapNotNull { (instance, codes) ->
+    val present = codes.filter { it in settings }
+    if (present.isEmpty()) return@mapNotNull null
+    val newest = present.mapNotNull { settings[it]?.lastUpdated as? Reading.At }.maxByOrNull { it.instant } ?: Reading.Never
+    instance to Mode(present.filter { settings[it]?.isOn == true }.singleOrNull(), present, newest)
+}.toMap()
 
 /** Without vendor bounds, remove the level control and both range-end actions. */
 private fun Set<SheetAction>.driving(bounds: Bounds?): Set<SheetAction> = if (bounds != null) {

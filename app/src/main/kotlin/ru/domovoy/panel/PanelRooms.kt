@@ -113,6 +113,7 @@ fun PanelRooms(
     onSetBrightness: (String, Double) -> Unit = { _, _ -> },
     onToggleRecuperator: (String) -> Unit = {},
     onSetRecuperatorSpeed: (String, FanSpeed) -> Unit = { _, _ -> },
+    onSetRecuperatorSetting: (String, String, Boolean) -> Unit = { _, _, _ -> },
     onToggleBulb: (String) -> Unit = {},
     onToggleDiscovered: (String) -> Unit = {},
     onSetDiscoveredMode: (String, String, String) -> Unit = { _, _, _ -> },
@@ -670,6 +671,7 @@ fun PanelRooms(
             onSetBrightness = onSetBrightness,
             onToggleRecuperator = onToggleRecuperator,
             onSetRecuperatorSpeed = onSetRecuperatorSpeed,
+            onSetRecuperatorSetting = onSetRecuperatorSetting,
             onToggleBulb = onToggleBulb,
             onToggleDiscovered = onToggleDiscovered,
             onSetDiscoveredMode = onSetDiscoveredMode,
@@ -865,6 +867,7 @@ private fun OpenSheet(
     onSetBrightness: (String, Double) -> Unit,
     onToggleRecuperator: (String) -> Unit,
     onSetRecuperatorSpeed: (String, FanSpeed) -> Unit,
+    onSetRecuperatorSetting: (String, String, Boolean) -> Unit,
     onToggleBulb: (String) -> Unit,
     onToggleDiscovered: (String) -> Unit,
     onSetDiscoveredMode: (String, String, String) -> Unit,
@@ -952,6 +955,9 @@ private fun OpenSheet(
                 onDismiss = dismiss,
                 onToggle = { onToggleRecuperator(id) },
                 onSetSpeed = { speed -> onSetRecuperatorSpeed(id, speed) },
+                // A mode button selects its own datapoint; the device clears the others itself.
+                onSetMode = { _, code -> onSetRecuperatorSetting(id, code, true) },
+                onSetToggle = { code, on -> onSetRecuperatorSetting(id, code, on) },
             )
         bulb != null ->
             DeviceSheet(
