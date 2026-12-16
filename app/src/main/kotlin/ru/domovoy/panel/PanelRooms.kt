@@ -359,7 +359,7 @@ fun PanelRooms(
                     val entries = buildList {
                         section.acs.forEach { tile ->
                             add(
-                                PanelTile("$room/ac:${tile.id}", TileFormat.Featured, label = "${tile.name}, ${tile.room.orEmpty()}") { modifier ->
+                                PanelTile("$room/ac:${tile.id}", TileFormat.Control, label = "${tile.name}, ${tile.room.orEmpty()}") { modifier ->
 
                                     HomeDeviceTile(
                                         anatomy = anatomy(tile, now, acs.commandErrors[tile.id]),
@@ -371,15 +371,19 @@ fun PanelRooms(
                                         pending = tile.id in acs.pending,
                                         modifier = modifier,
                                         onOpen = { openSheet.value = tile.id },
-                                        primaryControl = {
+                                        showValue = false,
+                                        controls = {
                                             val bounds = tile.bounds
                                             if (bounds != null) {
-                                                OrbitTemperatureControl(
+                                                LevelControl(
                                                     id = tile.id,
                                                     value = tile.targetTemperature,
                                                     bounds = bounds,
                                                     enabled = tile.id !in acs.pending,
+                                                    label = "Температура",
                                                     unit = if (tile.unit == "unit.temperature.celsius") "°C" else "",
+                                                    showBounds = false,
+                                                    prominentValue = true,
                                                     onSetValue = { onSetTemperature(tile.id, it) },
                                                 )
                                             } else {

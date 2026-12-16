@@ -9,7 +9,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -44,7 +46,7 @@ import androidx.compose.ui.unit.dp
 import ru.domovoy.R
 
 /** One corner radius for every tile width. */
-private val TILE_CORNER = 12.dp
+private val TILE_CORNER = 16.dp
 
 /** Wall controls use a 64 dp minimum for standing, arm’s-length interaction. */
 internal val MIN_TOUCH = 64.dp
@@ -125,18 +127,21 @@ private fun TileBody(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             TileArt(anatomy.art, paint.mood)
-            Column(Modifier.weight(1f)) {
-                Text(text = anatomy.name, style = MaterialTheme.typography.titleMedium)
-                if (showRoom) {
-                    Text(
-                        text = anatomy.room ?: "Без комнаты",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            Spacer(Modifier.weight(1f))
             toggle()
             TileActionButton(anatomy.action, onAction, enabled = !pending)
+        }
+        // Name and room get their own line so narrow room cards never break a word.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(text = anatomy.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.alignByBaseline())
+            if (showRoom) {
+                Text(
+                    text = anatomy.room ?: "Без комнаты",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.alignByBaseline(),
+                )
+            }
         }
         PromotedValue(anatomy.promoted ?: "—".takeIf { format == TileFormat.Reading || format == TileFormat.Control })
         if (hasLevel) level()

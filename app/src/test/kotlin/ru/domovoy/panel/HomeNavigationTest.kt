@@ -79,16 +79,16 @@ class HomeNavigationTest {
     }
 
     @Test
-    fun `compact home card opens complete controls and the room dial has no step buttons`() {
+    fun `compact home card opens complete controls and the room card has a horizontal temperature slider`() {
         compose.setContent { Panel() }
         compose.onNodeWithText("Комнаты").performClick()
         compose.onNodeWithContentDescription("Перейти: Зал").performClick()
         val room = hasAnyAncestor(hasTestTag("section:Зал"))
         val roomTile = compose.onNode(hasContentDescription("Настроить: Кондиционер, Зал") and room).performScrollTo()
         val bounds = roomTile.getUnclippedBoundsInRoot()
-        val dial = compose.onNode(hasContentDescription("Температура") and hasAnyAncestor(hasContentDescription("Настроить: Кондиционер, Зал")) and room).assertIsDisplayed().getUnclippedBoundsInRoot()
-        assertTrue(kotlin.math.abs((dial.bottom - dial.top).value - 210f) < 0.5f)
-        assertTrue(bounds.bottom - bounds.top >= 250.dp && bounds.bottom - bounds.top < 350.dp, "Room card: $bounds")
+        val slider = compose.onNode(hasContentDescription("Температура") and hasAnyAncestor(hasContentDescription("Настроить: Кондиционер, Зал")) and room).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(slider.right - slider.left > (slider.bottom - slider.top) * 2, "Horizontal slider: $slider")
+        assertTrue(bounds.bottom - bounds.top < 300.dp, "Room card: $bounds")
         assertTrue(bounds.right - bounds.left < 400.dp)
         compose.onNodeWithContentDescription("Увеличить температуру").assertDoesNotExist()
         compose.onNodeWithContentDescription("Уменьшить температуру").assertDoesNotExist()

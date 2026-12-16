@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -54,7 +56,6 @@ internal fun HomeDeviceTile(
     showValue: Boolean = true,
     expanded: Boolean? = null,
     toggle: @Composable () -> Unit = {},
-    primaryControl: (@Composable () -> Unit)? = null,
     controls: @Composable () -> Unit = {},
     /** The one short value a compact Home card shows; controls stay in details. */
     compactValue: String? = anatomy.promoted,
@@ -87,7 +88,7 @@ internal fun HomeDeviceTile(
     }
     Card(
         modifier = modifier.fillMaxWidth().padding(6.dp).then(if (headerOpensOnly) Modifier else openAction),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (paint.mood == TileMood.Failing) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer,
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -98,35 +99,30 @@ internal fun HomeDeviceTile(
             val effectiveWidth = maxWidth / LocalDensity.current.fontScale
             val inlineValue = horizontalValue && effectiveWidth >= 500.dp
             val heading: @Composable () -> Unit = {
-                Row(Modifier.fillMaxWidth().heightIn(min = MIN_TOUCH).then(if (headerOpensOnly) openAction else Modifier), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TileArt(anatomy.art, if (failing || pending) TileMood.Unknown else paint.mood, Modifier.testTag("device-art"))
-                    Column(Modifier.weight(1f)) {
-                        Text(anatomy.name, style = MaterialTheme.typography.titleMedium)
-                        Text(anatomy.room ?: "Без комнаты", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Name and room get their own line so narrow room cards never break a word.
+                Column(Modifier.fillMaxWidth().then(if (headerOpensOnly) openAction else Modifier)) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = MIN_TOUCH), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TileArt(anatomy.art, if (failing || pending) TileMood.Unknown else paint.mood, Modifier.testTag("device-art"))
+                        Spacer(Modifier.weight(1f))
+                        toggle()
+                        if (inlineValue && showValue) PromotedValue(anatomy.promoted, color = valueColor)
+                        if (expanded != null && (!showValue || anatomy.promoted == null || inlineValue)) {
+                            Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, modifier = Modifier.size(24.dp).rotate(if (expanded) 270f else 90f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
-                    toggle()
-                    if (inlineValue && showValue) PromotedValue(anatomy.promoted, color = valueColor)
-                    if (expanded != null && (!showValue || anatomy.promoted == null || inlineValue || primaryControl != null)) {
-                        Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, modifier = Modifier.size(24.dp).rotate(if (expanded) 270f else 90f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(anatomy.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.alignByBaseline())
+                        Text(anatomy.room ?: "Без комнаты", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline())
                     }
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (primaryControl != null && effectiveWidth >= 500.dp) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Box(Modifier.weight(1f)) { heading() }
-                        primaryControl()
-                    }
-                } else {
-                    heading()
-                    if (primaryControl != null) {
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { primaryControl() }
-                    } else if (showValue && !inlineValue && anatomy.promoted != null) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(Modifier.weight(1f)) { PromotedValue(anatomy.promoted, color = valueColor) }
-                            if (expanded != null) {
-                                Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, modifier = Modifier.size(24.dp).rotate(if (expanded) 270f else 90f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                heading()
+                if (showValue && !inlineValue && anatomy.promoted != null) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.weight(1f)) { PromotedValue(anatomy.promoted, color = valueColor) }
+                        if (expanded != null) {
+                            Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, modifier = Modifier.size(24.dp).rotate(if (expanded) 270f else 90f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
