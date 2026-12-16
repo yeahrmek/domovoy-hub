@@ -27,7 +27,7 @@ class ColorFeedbackTest {
     val compose = createComposeRule()
 
     @Test
-    fun `the confirmed RGB preset is selected on the sheet`() {
+    fun `the confirmed RGB colour positions the picker on the sheet`() {
         val bulb = Flat.bulbs.tiles.first().copy(
             color = ColorSetting("rgb", 16777215.0, lastUpdated = Reading.At(Flat.NOW)),
         )
@@ -36,8 +36,8 @@ class ColorFeedbackTest {
                 DeviceSheet(sheet(bulb, Flat.NOW, null), onDismiss = {})
             }
         }
-        compose.onNodeWithContentDescription("Белый")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+        compose.onNodeWithContentDescription("Насыщенность")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "0%"))
     }
 
     @Test

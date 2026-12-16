@@ -117,7 +117,7 @@ private fun HumidifierTile(
     onOpen: () -> Unit,
 ) {
     var expanded by rememberSaveable(tile.id) { mutableStateOf(false) }
-    val modes = humidifierModes(tile)
+    val modes = discoveredModes(tile)
     val paint = paint(tile.onOff?.isOn, ownError = error, groupError = null)
     HomeDeviceTile(
         anatomy = TileAnatomy(discoveredArt(tile), null, tile.name, null, "", error, tile.room),
@@ -249,7 +249,7 @@ private fun ClimateSensorRow(
     }
 }
 
-/** Power and modes follow the device capabilities; entry devices remain read-only. */
+/** Power, modes and toggles follow the device capabilities on allowlisted types; entry devices remain read-only. */
 internal fun sheet(tile: Device, now: Instant, error: String?, controlledLight: BulbTileState? = null): TileSheet {
     val light = switchLight(tile, listOfNotNull(controlledLight))
     val humidity = tile.ranges["humidity"].takeIf { tile.vendorType == "devices.types.humidifier" }
@@ -265,14 +265,16 @@ internal fun sheet(tile: Device, now: Instant, error: String?, controlledLight: 
         readings = readings.ifEmpty { listOf(SheetReading("Состояние", "Нет показаний", "Время неизвестно")) },
         actions = buildSet {
             if (canTogglePower(tile) || light != null) add(SheetAction.Power)
-            if (humidifierModes(tile).isNotEmpty()) add(SheetAction.Mode)
+            if (discoveredModes(tile).isNotEmpty()) add(SheetAction.Mode)
+            if (discoveredToggles(tile).isNotEmpty()) add(SheetAction.Toggle)
             if (level != null) add(SheetAction.Level)
         },
         isOn = if (light != null) light.isOn else tile.onOff?.isOn,
         level = level,
         levelLabel = "Целевая влажность",
         levelUnit = "%",
-        modes = humidifierModes(tile),
+        modes = discoveredModes(tile),
+        toggles = discoveredToggles(tile),
         notUpdating = error,
     )
 }

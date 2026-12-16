@@ -1,7 +1,8 @@
 # Yandex Smart Home
 
 **Scope:** every device in the configured household is discovered automatically. Lights, strips,
-curtains and air conditioners have dedicated controls; sockets expose advertised power controls.
+curtains and air conditioners have dedicated controls; sockets, relay switches, fans and TVs expose
+their advertised power, modes and toggles (see "Discovered relay switch, fan and TV").
 Other types have read-only cards and sheets.
 The automatic-discovery section below describes current behavior; the older measurements and
 integration notes retain their original observations.
@@ -95,6 +96,29 @@ intercom relays and other discovered types retain their read-only behavior.
 The fixture `app/src/test/resources/yandex/switch_socket.json` records these observed capabilities,
 events and measurements with fake identifiers. This check used a live read only; socket commands
 and confirmation/error behavior were tested against MockWebServer, without switching the real iron.
+
+## Discovered relay switch, fan and TV (2026-12-16)
+
+Discovered (`DeviceKind.Other`) devices get controls only through a per-type allowlist in
+`panel/DiscoveredDevices.kt`: `socket`, `humidifier`, `switch`, `ventilation.fan` and
+`media_device.tv`. For those, the sheet offers power when `on_off` is advertised, and every
+advertised `mode` (one of `parameters.modes`) and `toggle` through the same controls as the AC.
+The humidifier stays limited to `fan_speed`, the only mode its local Xiaomi client drives. Ranges
+are not offered: the TV's `range/volume` stays a reading. Locks, `openable` intercom entries, the
+vacuum (a Mi Home launcher), speakers and the ТВ Станция (`media_device.tv.yandex.magritte`) stay
+read-only even when they advertise writes; a test sends every capability to them and expects no
+request.
+
+**None of the three newly allowlisted devices is in the flat.** In the recorded
+`user_info.json` (2026-08-15), «Люстра» (`switch`, `on_off`) and «Вентилятор» (`ventilation.fan`,
+`on_off` + `fan_speed` `low/medium/high/turbo` + `toggle/oscillation`) belong to one other
+household, and the Samsung «Телевизор» (`media_device.tv`, `on_off` + `range/volume` +
+`range/channel` + `toggle/mute`) to another. The household filter drops them before they reach
+the panel, and the 2026-10-31 and 2026-11-08 live reads did not list them in the flat either. The
+controls therefore appear only if such a device joins the configured household. In the flat the
+only discovered device with an advertised write that is still not offered is the ТВ Станция's
+`on_off`; it was left out because no live write has been tried on it. The toggle and mode bodies
+are the AC's verified ones; no command was sent to any of these devices.
 
 ## Adaptive polling (2026-10-31)
 
@@ -461,7 +485,7 @@ Every action goes to the one endpoint, `POST /v1.0/devices/actions`, with the bo
 | `range` | `brightness`, `open`, `temperature`, `volume`, `channel` | number | **Verified** for AC `temperature` and curtain `open`; brightness accepted but the tested offline lights did not reflect it |
 | `mode` | `thermostat`, `fan_speed`, `swing`, `cleanup_mode`, `work_speed` | string, one of `parameters.modes` | **Verified** for the AC's `thermostat`, `fan_speed`, and `swing`, 2026-08-30 |
 | `toggle` | `ionization`, `keep_warm`, `backlight`, `pause`, `mute`, `oscillation`, `controls_locked` | boolean | **Verified** for AC `ionization`, 2026-08-30 |
-| `color_setting` | `temperature_k` | integer Kelvin | Accepted, but the tested offline lights did not reflect it; not exposed as a writable control |
+| `color_setting` | `temperature_k` | integer Kelvin | Accepted, but the tested offline lights did not reflect it; not exposed as a writable control. Not re-tested 2026-12-16 (see below) |
 | `color_setting` | `rgb` | integer, `0..16777215` packed `0xRRGGBB` | **Verified** on `light-21`, 2026-08-30 |
 | `color_setting` | `hsv` | object `{h: 0..360, s: 0..100, v: 0..100}` | Docs only — **never sent**; no device here reports it |
 | `color_setting` | `scene` | string, one of `parameters.color_scene.scenes[].id` | **Verified** on `light-21` with `candle`, 2026-08-30 |
@@ -485,6 +509,12 @@ in temporary files and are not reproduced here.
   `83` and `2700 K`; the strip behaved the same way. `GET /v1.0/devices/{id}` reported these lights
   offline. This confirms the payload was accepted, not that the physical capability changed, so
   Kelvin remains read-only and every range write is repainted only from a fresh poll.
+- **Kelvin re-check, 2026-12-16: not run, still unverified.** The re-test needs an online
+  `SMART LIFE/T-01` lamp: read its `temperature_k`, write a different value inside `2700..6500`,
+  re-read, then restore. It was not done because no tablet was attached over adb (`adb devices`
+  listed none), so the panel could not send it. A laptop call would have meant reading the OAuth
+  token out of `local.properties`, which the owner does not allow agents to do. The warmth control
+  stays unbuilt until a write on an online lamp reflects on a fresh poll.
 
 Two things the docs add that nothing in the panel uses yet:
 

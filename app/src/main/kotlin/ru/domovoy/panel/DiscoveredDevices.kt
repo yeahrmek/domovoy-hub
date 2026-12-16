@@ -11,11 +11,12 @@ import ru.domovoy.core.DeviceKind
 import ru.domovoy.core.EventProperty
 import ru.domovoy.core.Mode
 import ru.domovoy.core.Reading
+import ru.domovoy.core.Toggle
 import ru.domovoy.integrations.xiaomi.XiaomiLanClient
 import ru.domovoy.integrations.yandex.YandexClient
 import java.time.Instant
 
-/** Discovered devices expose readings, with verified power and mode controls where supported. */
+/** Discovered devices expose readings, with advertised power, mode and toggle controls on allowlisted types. */
 data class DiscoveredPanelState(
     val tiles: List<Device> = emptyList(),
     val error: String? = null,
@@ -117,8 +118,8 @@ class DiscoveredDevices(
     ) {
         if (id in mutableState.value.pending) return
         val tile = mutableState.value.tiles.firstOrNull { it.id == id } ?: return
-        if (tile.vendorType != "devices.types.humidifier") return
-        if (value !in humidifierModes(tile)[instance]?.available.orEmpty()) {
+        if (tile.vendorType !in CONTROLLABLE) return
+        if (value !in discoveredModes(tile)[instance]?.available.orEmpty()) {
             mutableState.value = mutableState.value.copy(
                 commandErrors = mutableState.value.commandErrors + (id to "Режим недоступен"),
             )
@@ -127,6 +128,18 @@ class DiscoveredDevices(
         command(id) {
             if (xiaomi?.configured(id) == true) xiaomi.setMode(id, value) else client.setMode(id, instance, value)
         }
+    }
+
+    /** Sends only a toggle this device advertised; local Xiaomi devices have no toggles. */
+    suspend fun setToggle(
+        id: String,
+        instance: String,
+        on: Boolean,
+    ) {
+        if (id in mutableState.value.pending) return
+        val tile = mutableState.value.tiles.firstOrNull { it.id == id } ?: return
+        if (instance !in discoveredToggles(tile) || xiaomi?.configured(id) == true) return
+        command(id) { client.setToggle(id, instance, on) }
     }
 
     suspend fun setHumidity(id: String, percent: Double) {
@@ -168,14 +181,30 @@ class DiscoveredDevices(
     }
 }
 
-/** Locks and entry relays stay read-only even when the vendor reports an on/off capability. */
-internal fun canTogglePower(tile: Device): Boolean = tile.vendorType in setOf("devices.types.socket", "devices.types.humidifier") && tile.onOff != null
+/**
+ * Discovered types whose advertised power, modes and toggles the panel offers. Locks, intercom
+ * entries, the vacuum (a Mi Home launcher), speakers and the TV station stay read-only.
+ */
+private val CONTROLLABLE = setOf(
+    "devices.types.socket",
+    "devices.types.humidifier",
+    "devices.types.switch",
+    "devices.types.ventilation.fan",
+    "devices.types.media_device.tv",
+)
 
-internal fun humidifierModes(tile: Device): Map<String, Mode> = if (tile.vendorType == "devices.types.humidifier") {
-    tile.modes.filter { (instance, mode) -> instance == "fan_speed" && mode.available.isNotEmpty() }
+internal fun canTogglePower(tile: Device): Boolean = tile.vendorType in CONTROLLABLE && tile.onOff != null
+
+/** Advertised modes with at least one value; the humidifier's local client drives only `fan_speed`. */
+internal fun discoveredModes(tile: Device): Map<String, Mode> = if (tile.vendorType in CONTROLLABLE) {
+    tile.modes.filter { (instance, mode) ->
+        mode.available.isNotEmpty() && (instance == "fan_speed" || tile.vendorType != "devices.types.humidifier")
+    }
 } else {
     emptyMap()
 }
+
+internal fun discoveredToggles(tile: Device): Map<String, Toggle> = if (tile.vendorType in CONTROLLABLE) tile.toggles else emptyMap()
 
 /** The wardrobe switch drives its room's light; ambiguous inventories never choose an arbitrary lamp. */
 internal fun switchLight(tile: Device, lights: List<BulbTileState>): BulbTileState? {
