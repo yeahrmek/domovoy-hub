@@ -461,7 +461,7 @@ Every action goes to the one endpoint, `POST /v1.0/devices/actions`, with the bo
 | `range` | `brightness`, `open`, `temperature`, `volume`, `channel` | number | **Verified** for AC `temperature` and curtain `open`; brightness accepted but the tested offline lights did not reflect it |
 | `mode` | `thermostat`, `fan_speed`, `swing`, `cleanup_mode`, `work_speed` | string, one of `parameters.modes` | **Verified** for the AC's `thermostat`, `fan_speed`, and `swing`, 2026-08-30 |
 | `toggle` | `ionization`, `keep_warm`, `backlight`, `pause`, `mute`, `oscillation`, `controls_locked` | boolean | **Verified** for AC `ionization`, 2026-08-30 |
-| `color_setting` | `temperature_k` | integer Kelvin | Accepted, but the tested offline lights did not reflect it; not exposed as a writable control |
+| `color_setting` | `temperature_k` | integer Kelvin | Accepted, but the tested offline lights did not reflect it; not exposed as a writable control. Not re-tested 2026-12-16 (see below) |
 | `color_setting` | `rgb` | integer, `0..16777215` packed `0xRRGGBB` | **Verified** on `light-21`, 2026-08-30 |
 | `color_setting` | `hsv` | object `{h: 0..360, s: 0..100, v: 0..100}` | Docs only — **never sent**; no device here reports it |
 | `color_setting` | `scene` | string, one of `parameters.color_scene.scenes[].id` | **Verified** on `light-21` with `candle`, 2026-08-30 |
@@ -485,6 +485,12 @@ in temporary files and are not reproduced here.
   `83` and `2700 K`; the strip behaved the same way. `GET /v1.0/devices/{id}` reported these lights
   offline. This confirms the payload was accepted, not that the physical capability changed, so
   Kelvin remains read-only and every range write is repainted only from a fresh poll.
+- **Kelvin re-check, 2026-12-16: not run, still unverified.** The re-test needs an online
+  `SMART LIFE/T-01` lamp: read its `temperature_k`, write a different value inside `2700..6500`,
+  re-read, then restore. It was not done because no tablet was attached over adb (`adb devices`
+  listed none), so the panel could not send it. A laptop call would have meant reading the OAuth
+  token out of `local.properties`, which the owner does not allow agents to do. The warmth control
+  stays unbuilt until a write on an online lamp reflects on a fresh poll.
 
 Two things the docs add that nothing in the panel uses yet:
 
