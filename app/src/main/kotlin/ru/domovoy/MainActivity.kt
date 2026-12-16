@@ -547,6 +547,10 @@ private fun Panel(
             touches.tryEmit(Unit)
             scope.launch { poll.discovered.setMode(id, instance, value) }
         },
+        onSetDiscoveredToggle = { id, instance, on ->
+            touches.tryEmit(Unit)
+            scope.launch { poll.discovered.setToggle(id, instance, on) }
+        },
         onSetBulbBrightness = { id, percent ->
             touches.tryEmit(Unit)
             scope.launch { tiles.setBrightness(id, percent) }

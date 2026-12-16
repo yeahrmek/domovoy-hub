@@ -11,6 +11,7 @@ import ru.domovoy.core.DeviceKind
 import ru.domovoy.core.EventProperty
 import ru.domovoy.core.Mode
 import ru.domovoy.core.Reading
+import ru.domovoy.core.Toggle
 import ru.domovoy.integrations.xiaomi.XiaomiLanClient
 import ru.domovoy.integrations.yandex.YandexClient
 import java.time.Instant
@@ -129,6 +130,17 @@ class DiscoveredDevices(
         }
     }
 
+    /** Indicator and sound exist only on the direct connection, and only when the device reported them. */
+    suspend fun setToggle(id: String, instance: String, on: Boolean) {
+        if (id in mutableState.value.pending) return
+        val tile = mutableState.value.tiles.firstOrNull { it.id == id } ?: return
+        if (instance !in humidifierToggles(tile) || xiaomi?.configured(id) != true) {
+            mutableState.value = mutableState.value.copy(commandErrors = mutableState.value.commandErrors + (id to "Переключатель недоступен"))
+            return
+        }
+        command(id) { xiaomi.setToggle(id, instance, on) }
+    }
+
     suspend fun setHumidity(id: String, percent: Double) {
         if (id in mutableState.value.pending) return
         val tile = mutableState.value.tiles.firstOrNull { it.id == id } ?: return
@@ -173,6 +185,13 @@ internal fun canTogglePower(tile: Device): Boolean = tile.vendorType in setOf("d
 
 internal fun humidifierModes(tile: Device): Map<String, Mode> = if (tile.vendorType == "devices.types.humidifier") {
     tile.modes.filter { (instance, mode) -> instance == "fan_speed" && mode.available.isNotEmpty() }
+} else {
+    emptyMap()
+}
+
+/** Switches read over the direct connection; Yandex advertises none for these humidifiers. */
+internal fun humidifierToggles(tile: Device): Map<String, Toggle> = if (tile.vendorType == "devices.types.humidifier") {
+    tile.toggles.filterKeys { it == "indicator" || it == "sound" }
 } else {
     emptyMap()
 }

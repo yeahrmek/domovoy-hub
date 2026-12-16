@@ -67,6 +67,8 @@ internal fun capabilityLabel(value: String): String = when (value) {
     "ionization" -> "Ионизация"
     "keep_warm" -> "Поддержание тепла"
     "backlight" -> "Подсветка"
+    "indicator" -> "Индикатор"
+    "sound" -> "Звук"
     "candle" -> "Свеча"
     "rest" -> "Отдых"
     "movie" -> "Кино"
@@ -96,7 +98,8 @@ internal fun capabilityGlyph(
 internal fun toggleGlyph(instance: String): Int = when (instance) {
     "ionization" -> R.drawable.ic_ionization
     "keep_warm" -> R.drawable.ic_keep_warm
-    "backlight" -> R.drawable.ic_backlight
+    "backlight", "indicator" -> R.drawable.ic_backlight
+    "sound" -> R.drawable.ic_volume
     else -> R.drawable.ic_mode_auto
 }
 
@@ -114,11 +117,12 @@ internal fun ModeControls(
     modes: Map<String, Mode>,
     onSetMode: (String, String) -> Unit,
     enabled: Boolean = true,
+    titles: Map<String, String> = emptyMap(),
 ) {
     val order = listOf("thermostat", "fan_speed", "swing")
     modes.entries.sortedBy { order.indexOf(it.key).let { index -> if (index < 0) Int.MAX_VALUE else index } }
         .forEach { (instance, mode) ->
-            ControlSection(capabilityLabel(instance)) {
+            ControlSection(titles[instance] ?: capabilityLabel(instance)) {
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(CONTROL_GAP),

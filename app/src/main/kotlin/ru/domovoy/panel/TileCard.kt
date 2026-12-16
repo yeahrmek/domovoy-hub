@@ -235,33 +235,63 @@ internal fun TilePowerButton(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    /** Visible action word for the detail sheet; tiles keep the bare glyph. */
+    text: String? = null,
 ) {
     val label = stringResource(R.string.device_power, listOfNotNull(deviceName, room).joinToString(", "))
     val accented = TileMark.Power in marks(mood)
     val container =
         if (accented) MaterialTheme.colorScheme.primaryFixedDim else MaterialTheme.colorScheme.surfaceContainerHighest
     val icon = if (accented) tileOnAccent() else MaterialTheme.colorScheme.outline
+    val alpha = if (enabled) 1f else 0.38f
+    val toggle = Modifier
+        .semantics { contentDescription = label }
+        .toggleable(
+            value = isOn,
+            enabled = enabled,
+            role = Role.Switch,
+            onValueChange = { onToggle() },
+        )
+    if (text != null) {
+        Row(
+            modifier = modifier
+                .heightIn(min = MIN_TOUCH)
+                .clip(RoundedCornerShape(10.dp))
+                .background(container.copy(alpha = alpha))
+                .then(toggle)
+                .padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_power_settings_new),
+                contentDescription = null,
+                modifier = Modifier.size(POWER_GLYPH_SIZE),
+                tint = (if (accented) tileOnAccent() else MaterialTheme.colorScheme.onSurface).copy(alpha = alpha),
+            )
+            Text(
+                text,
+                style = MaterialTheme.typography.titleMedium,
+                color = (if (accented) tileOnAccent() else MaterialTheme.colorScheme.onSurface).copy(alpha = alpha),
+            )
+        }
+        return
+    }
     Box(
         modifier = modifier
             .size(MIN_TOUCH)
-            .semantics { contentDescription = label }
-            .toggleable(
-                value = isOn,
-                enabled = enabled,
-                role = Role.Switch,
-                onValueChange = { onToggle() },
-            ),
+            .then(toggle),
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            modifier = Modifier.size(POWER_BUTTON_SIZE).clip(RoundedCornerShape(10.dp)).background(container.copy(alpha = if (enabled) 1f else 0.38f)),
+            modifier = Modifier.size(POWER_BUTTON_SIZE).clip(RoundedCornerShape(10.dp)).background(container.copy(alpha = alpha)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_power_settings_new),
                 contentDescription = null,
                 modifier = Modifier.size(POWER_GLYPH_SIZE),
-                tint = icon.copy(alpha = if (enabled) 1f else 0.38f),
+                tint = icon.copy(alpha = alpha),
             )
         }
     }

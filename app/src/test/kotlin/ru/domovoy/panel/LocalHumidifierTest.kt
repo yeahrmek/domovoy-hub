@@ -144,6 +144,57 @@ class LocalHumidifierTest {
     }
 
     @Test
+    fun `indicator and sound switch directly and confirm with a fresh read`() = runTest {
+        val hardware = Hardware()
+        val devices = panel(mapOf(first to hardware))
+        devices.refreshLocal()
+
+        devices.setToggle(first.id, "indicator", false)
+        devices.setToggle(first.id, "sound", false)
+
+        val state = devices.state.value
+        assertEquals(false, state.tiles.single().toggles.getValue("indicator").isOn)
+        assertEquals(false, state.tiles.single().toggles.getValue("sound").isOn)
+        assertEquals(true, state.tiles.single().onOff?.isOn)
+        assertTrue(state.commandErrors.isEmpty())
+        assertTrue(state.pending.isEmpty())
+    }
+
+    @Test
+    fun `a rejected or unknown switch keeps the reported state and says why`() = runTest {
+        val hardware = Hardware()
+        val devices = panel(mapOf(first to hardware))
+        devices.refreshLocal()
+        hardware.rejectWrites = true
+
+        devices.setToggle(first.id, "indicator", false)
+
+        assertEquals(true, devices.state.value.tiles.single().toggles.getValue("indicator").isOn)
+        assertNotNull(devices.state.value.commandErrors[first.id])
+        assertTrue(devices.state.value.pending.isEmpty())
+        hardware.rejectWrites = false
+
+        devices.setToggle(first.id, "child_lock", true)
+
+        assertNotNull(devices.state.value.commandErrors[first.id])
+        assertTrue(hardware.indicator)
+    }
+
+    @Test
+    fun `an empty tank is fresh device state rather than a read failure`() = runTest {
+        val hardware = Hardware(fault = 1, target = 50)
+        val devices = panel(mapOf(first to hardware))
+
+        assertTrue(devices.refreshLocal())
+
+        val state = devices.state.value
+        assertTrue(state.readErrors.isEmpty())
+        assertEquals("water_shortage", state.tiles.single().events.getValue("fault").value)
+        assertEquals(50.0, state.tiles.single().ranges.getValue("humidity").value)
+        assertEquals(at, state.localPolledAt[first.id])
+    }
+
+    @Test
     fun `an invalid humidity does not modify the native setting`() = runTest {
         val hardware = Hardware()
         val devices = panel(mapOf(first to hardware))
@@ -222,6 +273,9 @@ class LocalHumidifierTest {
         var power: Boolean = true,
         var failReads: Boolean = false,
         var rejectWrites: Boolean = false,
+        var indicator: Boolean = true,
+        var sound: Boolean = true,
+        var fault: Int = 0,
     )
 
     /** An in-memory appliance; no bind, connect, send or receive reaches the network. */
@@ -253,10 +307,12 @@ class LocalHumidifierTest {
                 val id = property.getValue("piid").jsonPrimitive.intOrNull!!
                 if (!read && !hardware.rejectWrites) {
                     val value = property.getValue("value").jsonPrimitive
-                    when (id) {
-                        1 -> hardware.power = value.booleanOrNull!!
-                        5 -> hardware.mode = value.intOrNull!!
-                        6 -> hardware.target = value.intOrNull!!
+                    when (service to id) {
+                        2 to 1 -> hardware.power = value.booleanOrNull!!
+                        2 to 5 -> hardware.mode = value.intOrNull!!
+                        2 to 6 -> hardware.target = value.intOrNull!!
+                        5 to 1 -> hardware.sound = value.booleanOrNull!!
+                        6 to 1 -> hardware.indicator = value.booleanOrNull!!
                     }
                 }
                 val fields = property.toMutableMap().apply {
@@ -266,10 +322,12 @@ class LocalHumidifierTest {
                             "value",
                             when (service to id) {
                                 2 to 1 -> JsonPrimitive(hardware.power)
-                                2 to 2 -> JsonPrimitive(0)
+                                2 to 2 -> JsonPrimitive(hardware.fault)
                                 2 to 5 -> JsonPrimitive(hardware.mode)
                                 2 to 6 -> JsonPrimitive(hardware.target)
                                 3 to 1 -> JsonPrimitive(42)
+                                5 to 1 -> JsonPrimitive(hardware.sound)
+                                6 to 1 -> JsonPrimitive(hardware.indicator)
                                 else -> JsonPrimitive(23.5)
                             },
                         )
