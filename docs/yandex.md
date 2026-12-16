@@ -1,7 +1,8 @@
 # Yandex Smart Home
 
 **Scope:** every device in the configured household is discovered automatically. Lights, strips,
-curtains and air conditioners have dedicated controls; sockets expose advertised power controls.
+curtains and air conditioners have dedicated controls; sockets, relay switches, fans and TVs expose
+their advertised power, modes and toggles (see "Discovered relay switch, fan and TV").
 Other types have read-only cards and sheets.
 The automatic-discovery section below describes current behavior; the older measurements and
 integration notes retain their original observations.
@@ -95,6 +96,29 @@ intercom relays and other discovered types retain their read-only behavior.
 The fixture `app/src/test/resources/yandex/switch_socket.json` records these observed capabilities,
 events and measurements with fake identifiers. This check used a live read only; socket commands
 and confirmation/error behavior were tested against MockWebServer, without switching the real iron.
+
+## Discovered relay switch, fan and TV (2026-12-16)
+
+Discovered (`DeviceKind.Other`) devices get controls only through a per-type allowlist in
+`panel/DiscoveredDevices.kt`: `socket`, `humidifier`, `switch`, `ventilation.fan` and
+`media_device.tv`. For those, the sheet offers power when `on_off` is advertised, and every
+advertised `mode` (one of `parameters.modes`) and `toggle` through the same controls as the AC.
+The humidifier stays limited to `fan_speed`, the only mode its local Xiaomi client drives. Ranges
+are not offered: the TV's `range/volume` stays a reading. Locks, `openable` intercom entries, the
+vacuum (a Mi Home launcher), speakers and the ТВ Станция (`media_device.tv.yandex.magritte`) stay
+read-only even when they advertise writes; a test sends every capability to them and expects no
+request.
+
+**None of the three newly allowlisted devices is in the flat.** In the recorded
+`user_info.json` (2026-08-15), «Люстра» (`switch`, `on_off`) and «Вентилятор» (`ventilation.fan`,
+`on_off` + `fan_speed` `low/medium/high/turbo` + `toggle/oscillation`) belong to one other
+household, and the Samsung «Телевизор» (`media_device.tv`, `on_off` + `range/volume` +
+`range/channel` + `toggle/mute`) to another. The household filter drops them before they reach
+the panel, and the 2026-10-31 and 2026-11-08 live reads did not list them in the flat either. The
+controls therefore appear only if such a device joins the configured household. In the flat the
+only discovered device with an advertised write that is still not offered is the ТВ Станция's
+`on_off`; it was left out because no live write has been tried on it. The toggle and mode bodies
+are the AC's verified ones; no command was sent to any of these devices.
 
 ## Adaptive polling (2026-10-31)
 

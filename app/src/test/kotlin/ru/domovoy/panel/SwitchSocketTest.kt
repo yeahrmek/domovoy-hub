@@ -136,7 +136,7 @@ class SwitchSocketTest {
     }
 
     @Test
-    fun `only the advertised socket gains power controls`() = runTest {
+    fun `only the advertised socket or relay switch gains power controls`() = runTest {
         MockWebServer().use { server ->
             server.start()
             server.enqueue(MockResponse(body = switchSocketFixture()))
@@ -144,7 +144,8 @@ class SwitchSocketTest {
             val devices = client.devices().getOrThrow()
             val socket = devices.single { it.name == "Утюг" }
             assertEquals(setOf(SheetAction.Power), sheet(socket, Flat.NOW, null).actions)
-            listOf("devices.types.openable.door_lock", "devices.types.openable", "devices.types.switch", "devices.types.future").forEach { type ->
+            assertEquals(setOf(SheetAction.Power), sheet(socket.copy(vendorType = "devices.types.switch"), Flat.NOW, null).actions)
+            listOf("devices.types.openable.door_lock", "devices.types.openable", "devices.types.future").forEach { type ->
                 assertTrue(sheet(socket.copy(vendorType = type), Flat.NOW, null).actions.isEmpty(), type)
             }
             assertTrue(sheet(socket.copy(onOff = null), Flat.NOW, null).actions.isEmpty())

@@ -67,6 +67,8 @@ internal fun capabilityLabel(value: String): String = when (value) {
     "ionization" -> "Ионизация"
     "keep_warm" -> "Поддержание тепла"
     "backlight" -> "Подсветка"
+    "oscillation" -> "Качание"
+    "mute" -> "Без звука"
     "candle" -> "Свеча"
     "rest" -> "Отдых"
     "movie" -> "Кино"
