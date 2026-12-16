@@ -531,6 +531,10 @@ private fun Panel(
             touches.tryEmit(Unit)
             scope.launch { recuperators.setSpeed(id, speed) }
         },
+        onSetRecuperatorSetting = { id, code, on ->
+            touches.tryEmit(Unit)
+            scope.launch { recuperators.setSetting(id, code, on) }
+        },
         onToggleBulb = { id ->
             touches.tryEmit(Unit)
             scope.launch { tiles.toggle(id) }

@@ -267,11 +267,7 @@ private fun SheetControls(
             }
         }
     }
-    if (SheetAction.Mode in sheet.actions) ModeControls(sheet.modes, onSetMode, enabled, sheet.modeTitles)
-    if (SheetAction.Toggle in sheet.actions) ToggleControls(sheet.toggles, onSetToggle, enabled)
-    if (SheetAction.Color in sheet.actions) {
-        ColorControls(sheet.color?.scenes.orEmpty(), onSetRgb = onSetRgb, onSetScene = onSetScene, enabled = enabled, color = sheet.color)
-    }
+    // Speed is the everyday recuperator control, so it precedes the rarer modes.
     if (SheetAction.Speed in sheet.actions) {
         FanSpeedControls(
             speeds = sheet.fanSpeeds,
@@ -279,5 +275,11 @@ private fun SheetControls(
             enabled = enabled && sheet.isOn == true,
             onSetSpeed = onSetSpeed,
         )
+    }
+    val settingsEnabled = enabled && (!sheet.settingsNeedPower || sheet.isOn == true)
+    if (SheetAction.Mode in sheet.actions) ModeControls(sheet.modes, onSetMode, settingsEnabled, sheet.modeTitles)
+    if (SheetAction.Toggle in sheet.actions) ToggleControls(sheet.toggles, onSetToggle, settingsEnabled)
+    if (SheetAction.Color in sheet.actions) {
+        ColorControls(sheet.color?.scenes.orEmpty(), onSetRgb = onSetRgb, onSetScene = onSetScene, enabled = enabled, color = sheet.color)
     }
 }

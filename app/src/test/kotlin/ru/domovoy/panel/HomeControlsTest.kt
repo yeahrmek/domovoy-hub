@@ -9,18 +9,25 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.RoborazziTaskType
+import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,8 +35,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import ru.domovoy.core.Reading
+import ru.domovoy.core.Toggle
 import ru.domovoy.panelDarkScheme
 import ru.domovoy.panelTypography
+import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
@@ -113,6 +122,35 @@ class HomeControlsTest {
         home(hasText("Высокая")).assertIsNotEnabled()
         compose.runOnIdle { power.value = null }
         home(hasText("Высокая")).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `recuperator details choose airflow humidity and sleep only while it is on`() {
+        val read = Reading.At(Flat.NOW)
+        val settings = listOf("in_mode", "out_mode", "auto_mode", "huimidity_one", "huimidity_two", "huimidity_three", "sleep_mode")
+            .associateWith { Toggle(it == "in_mode", read) }
+        val power = mutableStateOf<Boolean?>(true)
+        val sent = mutableListOf<Triple<String, String, Boolean>>()
+        compose.setContent {
+            Panel(
+                recuperators = Flat.recuperators.copy(tiles = listOf(Flat.recuperators.tiles.first().copy(isOn = power.value, settings = settings))),
+                onSetting = { id, code, on -> sent += Triple(id, code, on) },
+            )
+        }
+        compose.runOnIdle { open.value = "xfj-01" }
+        compose.onNode(hasText("Приток") and isSelected()).assertExists()
+        compose.onNode(hasText("Вытяжка")).performScrollTo().performClick()
+        // The speed row precedes humidity presets and shares the word "Средняя".
+        compose.onAllNodes(hasText("Средняя") and hasAnyAncestor(isDialog()))[1].performScrollTo().performClick()
+        compose.onNode(hasText("Сон")).performScrollTo().assertIsOff().performClick()
+        assertEquals(
+            listOf(Triple("xfj-01", "out_mode", true), Triple("xfj-01", "huimidity_two", true), Triple("xfj-01", "sleep_mode", true)),
+            sent,
+        )
+        compose.onRoot().captureRoboImage(File("build/outputs/recuperator/details-settings-dark.png"), roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record))
+        compose.runOnIdle { power.value = false }
+        compose.onNode(hasText("Рекуперация")).assertIsNotEnabled()
+        compose.onNode(hasText("Сон")).assertIsNotEnabled()
     }
 
     @Test
@@ -215,6 +253,7 @@ class HomeControlsTest {
         onBrightness: (String, Double) -> Unit = { _, _ -> },
         onBulbBrightness: (String, Double) -> Unit = { _, _ -> },
         onSpeed: (String, FanSpeed) -> Unit = { _, _ -> },
+        onSetting: (String, String, Boolean) -> Unit = { _, _, _ -> },
         onToggleBulb: (String) -> Unit = {},
     ) {
         MaterialTheme(colorScheme = panelDarkScheme, typography = panelTypography) {
@@ -225,7 +264,7 @@ class HomeControlsTest {
                     yandexInterval = Flat.YANDEX_INTERVAL, tuyaInterval = Flat.TUYA_INTERVAL,
                     openSheet = open, onSetTemperature = onTemperature, onSetOpen = onOpen,
                     onSetBrightness = onBrightness, onSetBulbBrightness = onBulbBrightness,
-                    onSetRecuperatorSpeed = onSpeed, onToggleBulb = onToggleBulb,
+                    onSetRecuperatorSpeed = onSpeed, onSetRecuperatorSetting = onSetting, onToggleBulb = onToggleBulb,
                 )
             }
         }

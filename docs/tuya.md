@@ -654,3 +654,24 @@ lint and `assembleDebug` passed. After the first poll, the four responding units
 only the bedroom entry showed no connection. Tapping its compact icon opened its own details
 with the precise missing-LAN-device reason. Group expansion/collapse and device actions remain
 separate touch targets. No physical power or speed command was issued during this verification.
+
+## Airflow, humidity preset and sleep controls — 2026-12-16
+
+Recuperator details now offer the remaining writable datapoints of the recorded thing model:
+**Режим воздуха** (`in_mode` 111 Приток, `out_mode` 112 Вытяжка, `auto_mode` 113 Рекуперация),
+**Режим влажности** (`huimidity_one/two/three` 105–107) and **Сон** (`sleep_mode` 104). Speed now
+sits directly under power, above these rarer settings.
+
+- They use the verified write paths: LAN command 13 with one boolean DP, or the cloud issue route.
+  Like speed, they need freshly read power **on**. The LAN client skips an already reported
+  value and never resends after a transport error.
+- A mode button writes `true` to its own datapoint only. Whether the device clears the other two,
+  as it does for speeds, is **unverified**. The sheet marks a mode selected only when exactly one
+  of its datapoints is on, so a device that leaves two on shows neither rather than guessing.
+- Each write is confirmed by re-reading until the device reports the requested value, with the
+  same ~30 s window as power and speed.
+
+**Not yet verified on a unit:** no tablet was reachable on 2026-12-16, so none of these writes has
+been made to a physical recuperator. Before relying on them, check on one unit and record the
+responses here: whether the modes are mutually exclusive, what the humidity presets do, and whether
+sleep changes speed.

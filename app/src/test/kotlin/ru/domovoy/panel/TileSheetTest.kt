@@ -32,7 +32,10 @@ class TileSheetTest {
             sheetActions(SheetSubject.Curtain),
         )
         assertEquals(setOf(SheetAction.Power, SheetAction.Level, SheetAction.Color), sheetActions(SheetSubject.Bulb))
-        assertEquals(setOf(SheetAction.Power, SheetAction.Speed), sheetActions(SheetSubject.Recuperator))
+        assertEquals(
+            setOf(SheetAction.Power, SheetAction.Speed, SheetAction.Mode, SheetAction.Toggle),
+            sheetActions(SheetSubject.Recuperator),
+        )
     }
 
     @Test
@@ -107,6 +110,33 @@ class TileSheetTest {
         assertEquals(FanSpeed.entries, sheet(recuperator, now, groupError = null).fanSpeeds)
         assertTrue(SheetAction.Speed in sheet(recuperator, now, groupError = null).actions)
         assertTrue(SheetAction.Speed !in sheet(offline, now, groupError = null).actions)
+    }
+
+    @Test
+    fun `a recuperator sheet groups airflow and humidity presets and offers sleep only while online`() {
+        val read = Reading.At(now)
+        val settings = mapOf(
+            "in_mode" to Toggle(true, read),
+            "out_mode" to Toggle(false, read),
+            "auto_mode" to Toggle(false, read),
+            "huimidity_one" to Toggle(false, read),
+            "huimidity_two" to Toggle(false, read),
+            "huimidity_three" to Toggle(false, read),
+            "sleep_mode" to Toggle(false, read),
+        )
+        val online = sheet(recuperator.copy(settings = settings), now, groupError = null)
+        assertEquals("in_mode", online.modes.getValue("airflow").current)
+        assertEquals(listOf("in_mode", "out_mode", "auto_mode"), online.modes.getValue("airflow").available)
+        assertNull(online.modes.getValue("humidity_preset").current)
+        assertEquals(setOf("sleep_mode"), online.toggles.keys)
+        assertTrue(SheetAction.Mode in online.actions && SheetAction.Toggle in online.actions)
+        assertTrue(online.settingsNeedPower)
+        val conflicting = sheet(recuperator.copy(settings = settings + ("out_mode" to Toggle(true, read))), now, groupError = null)
+        assertNull(conflicting.modes.getValue("airflow").current)
+        val unreported = sheet(recuperator, now, groupError = null)
+        assertTrue(SheetAction.Mode !in unreported.actions && SheetAction.Toggle !in unreported.actions)
+        val gone = sheet(offline.copy(settings = settings), now, groupError = null)
+        assertTrue(SheetAction.Mode !in gone.actions && SheetAction.Toggle !in gone.actions)
     }
 
     @Test

@@ -41,6 +41,9 @@ interface TuyaDevices {
     suspend fun read(device: Device): Result<Device>
     suspend fun setOn(deviceId: String, on: Boolean): Result<Unit>
     suspend fun setSpeed(deviceId: String, code: String): Result<Unit>
+
+    /** Sleep, humidity presets and airflow modes: writable booleans from the recorded thing model. */
+    suspend fun setSetting(deviceId: String, code: String, on: Boolean): Result<Unit>
 }
 
 /** A configured device has no saved address and did not announce one on the local network. */
@@ -124,6 +127,16 @@ class TuyaLanClient(
             if (!currentQueryDps.containsAll(SPEEDS.values) || state.toggles[code]?.isOn != true || SPEEDS.keys.any { it != code && state.toggles[it]?.isOn != false }) {
                 control(dp, true)
             }
+        }
+    }
+
+    override suspend fun setSetting(deviceId: String, code: String, on: Boolean): Result<Unit> = result {
+        val dp = SETTINGS[code] ?: error("Неизвестная настройка бризера")
+        transaction(deviceId) {
+            val state = query(spec.inventory())
+            check("1" in currentQueryDps) { "Бризер ещё не сообщил питание" }
+            check(state.onOff?.isOn == true) { "Сначала включите бризер" }
+            if (dp !in currentQueryDps || state.toggles[code]?.isOn != on) control(dp, on)
         }
     }
 
@@ -244,6 +257,7 @@ class TuyaLanClient(
 }
 
 private val SPEEDS = mapOf("speed_one" to "101", "speed_two" to "102", "speed_three" to "103")
+internal val SETTINGS = mapOf("sleep_mode" to "104", "huimidity_one" to "105", "huimidity_two" to "106", "huimidity_three" to "107", "in_mode" to "111", "out_mode" to "112", "auto_mode" to "113")
 private val TOGGLES = mapOf("101" to "speed_one", "102" to "speed_two", "103" to "speed_three", "104" to "sleep_mode", "105" to "huimidity_one", "106" to "huimidity_two", "107" to "huimidity_three", "111" to "in_mode", "112" to "out_mode", "113" to "auto_mode")
 
 private fun TuyaLanDevice.inventory() = Device(id = id, name = name, kind = DeviceKind.Recuperator, room = null, onOff = null)

@@ -480,6 +480,58 @@ class RecuperatorTilesTest {
     }
 
     @Test
+    fun `choosing an airflow mode issues it and re-reads until the shadow shows it`() = runTest {
+        enqueueToken()
+        server.enqueue(MockResponse(body = fixture("devices.json")))
+        repeat(5) { server.enqueue(MockResponse(body = shadowWith("switch", true, "in_mode", true))) }
+        server.enqueue(MockResponse(body = issued))
+        server.enqueue(MockResponse(body = shadowWith("switch", true, "in_mode", true)))
+        server.enqueue(MockResponse(body = shadowWith("switch", true, "auto_mode", true)))
+        val poll = TuyaPoll(client())
+
+        poll.refresh()
+        poll.recuperators.setSetting("xfj-01", "auto_mode", true)
+
+        repeat(7) { server.takeRequest() }
+        val properties = Json.parseToJsonElement(requireNotNull(server.takeRequest().body).utf8()).jsonObject["properties"]!!.jsonPrimitive.content
+        assertEquals("true", Json.parseToJsonElement(properties).jsonObject["auto_mode"]!!.jsonPrimitive.content)
+        val tile = poll.recuperators.state.value.tiles.single { it.id == "xfj-01" }
+        assertEquals(true, tile.settings["auto_mode"]?.isOn)
+        assertEquals(false, tile.settings["in_mode"]?.isOn)
+        assertTrue(poll.recuperators.state.value.commandErrors.isEmpty())
+        assertEquals(10, server.requestCount)
+    }
+
+    @Test
+    fun `sleep can be switched off again and the tile follows the device`() = runTest {
+        enqueueToken()
+        server.enqueue(MockResponse(body = fixture("devices.json")))
+        repeat(5) { server.enqueue(MockResponse(body = shadowWith("switch", true, "sleep_mode", true))) }
+        server.enqueue(MockResponse(body = issued))
+        server.enqueue(MockResponse(body = shadowWith("switch", true, "sleep_mode", false)))
+        val poll = TuyaPoll(client())
+
+        poll.refresh()
+        poll.recuperators.setSetting("xfj-01", "sleep_mode", false)
+
+        assertEquals(false, poll.recuperators.state.value.tiles.single { it.id == "xfj-01" }.settings["sleep_mode"]?.isOn)
+        assertEquals(9, server.requestCount)
+    }
+
+    @Test
+    fun `settings are refused while the recuperator is off because the device ignores them`() = runTest {
+        enqueueRefresh()
+        val poll = TuyaPoll(client())
+
+        poll.refresh()
+        poll.recuperators.setSetting("xfj-01", "out_mode", true)
+
+        assertEquals(7, server.requestCount)
+        assertEquals("Сначала включите бризер", poll.recuperators.state.value.commandErrors["xfj-01"])
+        assertNull(poll.recuperators.state.value.tiles.single { it.id == "xfj-01" }.error)
+    }
+
+    @Test
     fun `speed selection is refused while the recuperator is off because the device ignores it`() = runTest {
         enqueueRefresh()
         val poll = TuyaPoll(client())
