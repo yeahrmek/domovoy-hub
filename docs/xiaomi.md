@@ -71,9 +71,11 @@ property with code 0; an unsupported property leaves the switch absent and the r
 Writes use `set_properties` with that service and are confirmed by a fresh read, like the other
 writes.
 
-**Not yet verified on the units:** no tablet was reachable on 2026-12-16, so neither a live read of
-services 5/6 nor a write was performed. Check both on the wall tablet and record a redacted
-response here before relying on them.
+**Checked on a unit the same day** through the installed panel on the wall tablet, «Зал» humidifier:
+both properties answered with code 0, so **Звук** (off) and **Индикатор** (on) appeared. Indicator
+on → off → on and sound off → on → off were each confirmed by the panel's fresh read within ~6 s,
+with no command error; the unit was left as found. The «Спальня» unit also read normally (it was off,
+so its switches were not written). A dry or removed tank was not reproduced.
 
 Fault (service 2, property 2) is no longer a read failure. A dry (`1`) or removed (`2`) tank is
 fresh device state: power, target and readings stay current, the card says **Нет воды** or
