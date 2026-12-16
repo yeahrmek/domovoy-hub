@@ -249,6 +249,8 @@ private fun secrets(context: Context): PanelSecrets {
             return PanelSecrets(vacuumDeviceId = reason, yandexToken = reason, tuya = reason, xiaomi = reason, recuperators = KnownRecuperators(null))
         }
     val store = TokenStore(prefs)
+    // Dismissed Mi Home messages are remembered as hashes in the same encrypted store.
+    miHomeNotifications.restoreDismissed(prefs)
     store.seedXiaomiVacuumDeviceId(BuildConfig.XIAOMI_VACUUM_DEVICE_ID)
     store.seedYandexToken(BuildConfig.YANDEX_OAUTH_TOKEN)
     store.seedTuyaLanDevices(BuildConfig.TUYA_LOCAL_DEVICES)
@@ -482,6 +484,7 @@ private fun Panel(
         // An active intercom call hides Mi Home's messages and closes their list.
         miHomeMessages = if (callState != CallState.Active) miHomeMessages else emptyList(),
         miHomeStatus = if (callState != CallState.Active) miHomeStatus else MiHomeNotificationStatus.Connected,
+        onDismissMiHomeMessage = miHomeNotifications::dismiss,
         onPanelAccess = onPanelAccess,
         accessMessage = accessMessage,
         deviceRefresh = deviceRefresh,

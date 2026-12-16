@@ -3,7 +3,9 @@ package ru.domovoy.integrations.xiaomi
 import app.cash.turbine.test
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
+import ru.domovoy.core.FakeSharedPreferences
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class MiHomeNotificationsTest {
     private fun notification(
@@ -14,6 +16,62 @@ class MiHomeNotificationsTest {
         packageName: String = MI_HOME_PACKAGE,
         isGroupSummary: Boolean = false,
     ) = MiHomeNotification(key, title, text, postedAt, packageName, isGroupSummary)
+
+    @Test
+    fun `dismissed messages stay hidden after repost reconnect and process restart`() {
+        val prefs = FakeSharedPreferences()
+        val notifications = MiHomeNotifications().apply { restoreDismissed(prefs) }
+        val message = MiHomeNotification("vacuum-alert", "Пылесос", "Проверьте бак с грязной водой", 100L)
+        notifications.onPosted(message)
+        notifications.dismiss(message)
+        notifications.onPosted(message)
+        notifications.onListenerConnected(listOf(message))
+        assertEquals(emptyList(), notifications.notifications.value)
+
+        val restarted = MiHomeNotifications().apply { restoreDismissed(prefs) }
+        restarted.onListenerConnected(listOf(message))
+        assertEquals(emptyList(), restarted.notifications.value)
+        restarted.onPosted(message.copy(postedAt = 200L))
+        assertEquals(listOf(message.copy(postedAt = 200L)), restarted.notifications.value)
+    }
+
+    @Test
+    fun `dismissal does not hide a newer update under the same Android key`() {
+        val notifications = MiHomeNotifications()
+        val message = MiHomeNotification("vacuum-alert", "Пылесос", "Проверьте бак с грязной водой", 100L)
+        notifications.onPosted(message)
+        notifications.onPosted(message.copy(text = "Очистите фильтр"))
+        notifications.dismiss(message)
+        assertEquals(listOf(message.copy(text = "Очистите фильтр")), notifications.notifications.value)
+    }
+
+    @Test
+    fun `storage attached after listener replay removes previously dismissed messages`() {
+        val prefs = FakeSharedPreferences()
+        val message = MiHomeNotification("vacuum-alert", "Пылесос", "Проверьте бак", 100L)
+        MiHomeNotifications().apply {
+            restoreDismissed(prefs)
+            onPosted(message)
+            dismiss(notifications.value.single())
+        }
+        val restarted = MiHomeNotifications()
+        restarted.onPosted(message)
+        restarted.restoreDismissed(prefs)
+        assertEquals(emptyList(), restarted.notifications.value)
+    }
+
+    @Test
+    fun `the dismissal record keeps no message text or notification key`() {
+        val prefs = FakeSharedPreferences()
+        val message = MiHomeNotification("vacuum-alert", "Пылесос", "Проверьте бак", 100L)
+        MiHomeNotifications().apply {
+            restoreDismissed(prefs)
+            onPosted(message)
+            dismiss(message)
+        }
+        val stored = prefs.all.values.joinToString()
+        assertTrue("Проверьте" !in stored && "vacuum-alert" !in stored, stored)
+    }
 
     @Test
     fun `only Mi Home notifications with visible content appear`() {
