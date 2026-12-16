@@ -155,8 +155,10 @@ internal fun SlimSlider(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     thumbShape: LevelThumbShape = LevelThumbShape.Oval,
+    /** The rail's fill; the colour picker paints the hues it selects between. */
+    rail: Brush? = null,
 ) {
-    val gradient = Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.tertiaryFixed, MaterialTheme.colorScheme.tertiaryFixedDim))
+    val gradient = rail ?: Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.tertiaryFixed, MaterialTheme.colorScheme.tertiaryFixedDim))
     val outline = MaterialTheme.colorScheme.onSurfaceVariant
     val paper = MaterialTheme.colorScheme.surfaceBright
     val railOutline = MaterialTheme.colorScheme.outlineVariant
