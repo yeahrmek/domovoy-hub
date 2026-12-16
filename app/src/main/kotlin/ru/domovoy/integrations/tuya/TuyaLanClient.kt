@@ -42,7 +42,7 @@ interface TuyaDevices {
     suspend fun setOn(deviceId: String, on: Boolean): Result<Unit>
     suspend fun setSpeed(deviceId: String, code: String): Result<Unit>
 
-    /** Sleep, humidity presets and airflow modes: writable booleans from the recorded thing model. */
+    /** Sleep and airflow modes: writable booleans from the recorded thing model. */
     suspend fun setSetting(deviceId: String, code: String, on: Boolean): Result<Unit>
 }
 
@@ -257,7 +257,9 @@ class TuyaLanClient(
 }
 
 private val SPEEDS = mapOf("speed_one" to "101", "speed_two" to "102", "speed_three" to "103")
-internal val SETTINGS = mapOf("sleep_mode" to "104", "huimidity_one" to "105", "huimidity_two" to "106", "huimidity_three" to "107", "in_mode" to "111", "out_mode" to "112", "auto_mode" to "113")
+
+/** Sleep and airflow, checked on a unit. Humidity presets (105–107) are left out: `false` is ignored. */
+internal val SETTINGS = mapOf("sleep_mode" to "104", "in_mode" to "111", "out_mode" to "112", "auto_mode" to "113")
 private val TOGGLES = mapOf("101" to "speed_one", "102" to "speed_two", "103" to "speed_three", "104" to "sleep_mode", "105" to "huimidity_one", "106" to "huimidity_two", "107" to "huimidity_three", "111" to "in_mode", "112" to "out_mode", "113" to "auto_mode")
 
 private fun TuyaLanDevice.inventory() = Device(id = id, name = name, kind = DeviceKind.Recuperator, room = null, onOff = null)

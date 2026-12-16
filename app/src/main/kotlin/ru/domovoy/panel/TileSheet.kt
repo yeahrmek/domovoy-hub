@@ -290,10 +290,12 @@ internal fun sheet(
     )
 }
 
-/** Airflow and humidity presets are separate booleans; one is selected only when exactly one is on. */
+/**
+ * Airflow is three booleans; one is selected only when exactly one is on. Humidity presets are not
+ * offered: on the unit a set preset ignores `false`, so the panel could never return it to none.
+ */
 private val RECUPERATOR_CHOICES = mapOf(
     "airflow" to listOf("in_mode", "out_mode", "auto_mode"),
-    "humidity_preset" to listOf("huimidity_one", "huimidity_two", "huimidity_three"),
 )
 
 private fun recuperatorModes(settings: Map<String, Toggle>): Map<String, Mode> = RECUPERATOR_CHOICES.mapNotNull { (instance, codes) ->

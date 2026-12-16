@@ -113,7 +113,7 @@ class TileSheetTest {
     }
 
     @Test
-    fun `a recuperator sheet groups airflow and humidity presets and offers sleep only while online`() {
+    fun `a recuperator sheet groups airflow, omits humidity presets and offers sleep only while online`() {
         val read = Reading.At(now)
         val settings = mapOf(
             "in_mode" to Toggle(true, read),
@@ -127,7 +127,7 @@ class TileSheetTest {
         val online = sheet(recuperator.copy(settings = settings), now, groupError = null)
         assertEquals("in_mode", online.modes.getValue("airflow").current)
         assertEquals(listOf("in_mode", "out_mode", "auto_mode"), online.modes.getValue("airflow").available)
-        assertNull(online.modes.getValue("humidity_preset").current)
+        assertTrue("humidity_preset" !in online.modes)
         assertEquals(setOf("sleep_mode"), online.toggles.keys)
         assertTrue(SheetAction.Mode in online.actions && SheetAction.Toggle in online.actions)
         assertTrue(online.settingsNeedPower)

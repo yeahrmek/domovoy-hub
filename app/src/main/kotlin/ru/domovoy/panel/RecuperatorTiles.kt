@@ -59,7 +59,7 @@ data class RecuperatorTileState(
     /** Relative humidity in percent, to a tenth. Null when none was reported. */
     val humidity: Double?,
     val humidityLastUpdated: Reading,
-    /** Sleep, humidity presets and airflow modes as last reported, keyed by vendor code. */
+    /** Sleep and airflow modes as last reported, keyed by vendor code. */
     val settings: Map<String, Toggle> = emptyMap(),
     /** What Tuya says about reachability. Null only if a device ever comes back without it. */
     val online: Boolean?,
@@ -192,7 +192,7 @@ class RecuperatorTiles(
         write(tile, device, issue = { client.setSpeed(id, speed.code) }, reflected = { speed in it.speeds })
     }
 
-    /** Writes sleep, a humidity preset or an airflow mode; like speed, only while the unit is on. */
+    /** Writes sleep or an airflow mode; like speed, only while the unit is on. */
     suspend fun setSetting(
         id: String,
         code: String,

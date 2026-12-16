@@ -655,23 +655,28 @@ only the bedroom entry showed no connection. Tapping its compact icon opened its
 with the precise missing-LAN-device reason. Group expansion/collapse and device actions remain
 separate touch targets. No physical power or speed command was issued during this verification.
 
-## Airflow, humidity preset and sleep controls — 2026-12-16
+## Airflow and sleep controls, checked on a unit — 2026-12-16
 
-Recuperator details now offer the remaining writable datapoints of the recorded thing model:
-**Режим воздуха** (`in_mode` 111 Приток, `out_mode` 112 Вытяжка, `auto_mode` 113 Рекуперация),
-**Режим влажности** (`huimidity_one/two/three` 105–107) and **Сон** (`sleep_mode` 104). Speed now
-sits directly under power, above these rarer settings.
+Recuperator details now offer **Режим воздуха** (`in_mode` 111 Приток, `out_mode` 112 Вытяжка,
+`auto_mode` 113 Рекуперация) and **Сон** (`sleep_mode` 104), below speed, which now sits directly
+under power. They use the existing LAN command 13 (one boolean DP) or the cloud issue route, need
+freshly read power **on**, skip an already reported value, never resend after a transport error,
+and are confirmed by re-reading.
 
-- They use the verified write paths: LAN command 13 with one boolean DP, or the cloud issue route.
-  Like speed, they need freshly read power **on**. The LAN client skips an already reported
-  value and never resends after a transport error.
-- A mode button writes `true` to its own datapoint only. Whether the device clears the other two,
-  as it does for speeds, is **unverified**. The sheet marks a mode selected only when exactly one
-  of its datapoints is on, so a device that leaves two on shows neither rather than guessing.
-- Each write is confirmed by re-reading until the device reports the requested value, with the
-  same ~30 s window as power and speed.
+Checked through the installed panel on the wall tablet, on «Бризер зал» (on, low speed, supply):
 
-**Not yet verified on a unit:** no tablet was reachable on 2026-12-16, so none of these writes has
-been made to a physical recuperator. Before relying on them, check on one unit and record the
-responses here: whether the modes are mutually exclusive, what the humidity presets do, and whether
-sleep changes speed.
+| Action | What the device then reported |
+| --- | --- |
+| Вытяжка | `112` on, `111` cleared by the device, speed unchanged, within ~3 s |
+| Приток | restored, `112` cleared |
+| Сон on | `104` on; **all three speeds and all airflow modes cleared**; panel shows «Скорость не задана» |
+| Сон off | previous speed and airflow restored by the device |
+| Humidity preset `105` on | on; speed and airflow unchanged |
+| Humidity preset `105` off | **ignored**; still on after the ~30 s confirmation window («Нет подтверждения») |
+| Сон on → off | cleared `105` while asleep, then restored it with speed and airflow |
+
+So airflow modes are mutually exclusive, like speeds, and sleep is a separate mode that suspends
+both. **Humidity presets are not offered:** once set, neither a `false` write nor sleep returns a
+unit to "no preset", so a panel button would be one-way. The LAN and cloud clients refuse
+`huimidity_*` writes. The test left «Бризер зал» on preset `105` (Low); its original state was no
+preset, which has to be restored from Smart Life or the unit. What the presets do was not measured.

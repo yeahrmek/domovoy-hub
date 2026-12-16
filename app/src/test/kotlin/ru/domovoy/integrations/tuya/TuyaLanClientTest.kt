@@ -314,6 +314,7 @@ class TuyaLanClientTest {
             assertTrue(client.setSetting(DEVICE_ID, "auto_mode", true).isFailure)
             assertTrue(client.setSetting(DEVICE_ID, "switch", true).isFailure)
             assertTrue(client.setSetting(DEVICE_ID, "speed_one", true).isFailure)
+            assertTrue(client.setSetting(DEVICE_ID, "huimidity_one", true).isFailure)
             assertTrue(device.controls.isEmpty())
         }
     }

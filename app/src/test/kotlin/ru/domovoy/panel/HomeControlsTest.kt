@@ -15,7 +15,6 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -125,7 +124,7 @@ class HomeControlsTest {
     }
 
     @Test
-    fun `recuperator details choose airflow humidity and sleep only while it is on`() {
+    fun `recuperator details choose airflow and sleep only while it is on`() {
         val read = Reading.At(Flat.NOW)
         val settings = listOf("in_mode", "out_mode", "auto_mode", "huimidity_one", "huimidity_two", "huimidity_three", "sleep_mode")
             .associateWith { Toggle(it == "in_mode", read) }
@@ -140,11 +139,10 @@ class HomeControlsTest {
         compose.runOnIdle { open.value = "xfj-01" }
         compose.onNode(hasText("Приток") and isSelected()).assertExists()
         compose.onNode(hasText("Вытяжка")).performScrollTo().performClick()
-        // The speed row precedes humidity presets and shares the word "Средняя".
-        compose.onAllNodes(hasText("Средняя") and hasAnyAncestor(isDialog()))[1].performScrollTo().performClick()
+        compose.onNode(hasText("Режим влажности")).assertDoesNotExist()
         compose.onNode(hasText("Сон")).performScrollTo().assertIsOff().performClick()
         assertEquals(
-            listOf(Triple("xfj-01", "out_mode", true), Triple("xfj-01", "huimidity_two", true), Triple("xfj-01", "sleep_mode", true)),
+            listOf(Triple("xfj-01", "out_mode", true), Triple("xfj-01", "sleep_mode", true)),
             sent,
         )
         compose.onRoot().captureRoboImage(File("build/outputs/recuperator/details-settings-dark.png"), roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record))

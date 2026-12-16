@@ -955,7 +955,7 @@ private fun OpenSheet(
                 onDismiss = dismiss,
                 onToggle = { onToggleRecuperator(id) },
                 onSetSpeed = { speed -> onSetRecuperatorSpeed(id, speed) },
-                // A mode button selects its own datapoint; the device owns any exclusivity.
+                // A mode button selects its own datapoint; the device clears the others itself.
                 onSetMode = { _, code -> onSetRecuperatorSetting(id, code, true) },
                 onSetToggle = { code, on -> onSetRecuperatorSetting(id, code, on) },
             )
