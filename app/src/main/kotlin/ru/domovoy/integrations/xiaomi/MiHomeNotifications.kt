@@ -1,8 +1,10 @@
 package ru.domovoy.integrations.xiaomi
 
+import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.security.MessageDigest
 
 const val MI_HOME_PACKAGE = "com.xiaomi.smarthome"
 
@@ -23,8 +25,13 @@ enum class MiHomeNotificationStatus {
     Disconnected,
 }
 
-/** Tracks active messages from Mi Home without changing or dismissing the original notifications. */
+/**
+ * Tracks active messages from Mi Home. Dismissal hides a message on the panel only; the original
+ * Android notification is never changed or cancelled.
+ */
 class MiHomeNotifications(private val maxNotifications: Int = 5) {
+    private var dismissedPrefs: SharedPreferences? = null
+    private val dismissed = linkedSetOf<String>()
     private val mutableNotifications = MutableStateFlow<List<MiHomeNotification>>(emptyList())
     val notifications: StateFlow<List<MiHomeNotification>> = mutableNotifications.asStateFlow()
 
@@ -33,6 +40,32 @@ class MiHomeNotifications(private val maxNotifications: Int = 5) {
 
     init {
         require(maxNotifications > 0)
+    }
+
+    /** Attach the panel's encrypted preferences, including when the listener started first. */
+    @Synchronized
+    fun restoreDismissed(prefs: SharedPreferences) {
+        dismissedPrefs = prefs
+        val stored = prefs.getString(DISMISSED_MESSAGES, null).orEmpty().lineSequence().filter { it.isNotBlank() }.toList()
+        val combined = (stored + dismissed).distinct().takeLast(MAX_DISMISSED_MESSAGES)
+        dismissed.clear()
+        dismissed.addAll(combined)
+        mutableNotifications.value = mutableNotifications.value.filterNot { it.fingerprint() in dismissed }
+        saveDismissed()
+    }
+
+    /** Hide this exact message locally; a subsequent update remains visible. */
+    @Synchronized
+    fun dismiss(message: MiHomeNotification) {
+        if (message !in mutableNotifications.value) return
+        dismissed.add(message.fingerprint())
+        while (dismissed.size > MAX_DISMISSED_MESSAGES) dismissed.remove(dismissed.first())
+        saveDismissed()
+        mutableNotifications.value = mutableNotifications.value.filterNot { it == message }
+    }
+
+    private fun saveDismissed() {
+        dismissedPrefs?.edit()?.putString(DISMISSED_MESSAGES, dismissed.joinToString("\n"))?.apply()
     }
 
     @Synchronized
@@ -77,12 +110,21 @@ class MiHomeNotifications(private val maxNotifications: Int = 5) {
         }
     }
 
-    private fun newestMessages(messages: List<MiHomeNotification>): List<MiHomeNotification> = messages.sortedByDescending { it.postedAt }.take(maxNotifications)
+    private fun newestMessages(messages: List<MiHomeNotification>): List<MiHomeNotification> = messages.filterNot { it.fingerprint() in dismissed }.sortedByDescending { it.postedAt }.take(maxNotifications)
 
     private fun MiHomeNotification.visibleMessage(): MiHomeNotification? {
         if (packageName != MI_HOME_PACKAGE || isGroupSummary || (title.isBlank() && text.isBlank())) return null
         return copy(title = title.trim(), text = text.trim())
     }
+}
+
+private const val DISMISSED_MESSAGES = "xiaomi.notifications.dismissed"
+private const val MAX_DISMISSED_MESSAGES = 100
+
+/** Retain no message text or Android notification keys in the dismissal record. */
+private fun MiHomeNotification.fingerprint(): String {
+    val content = "${key.length}:$key:$postedAt:${title.length}:$title:$text"
+    return MessageDigest.getInstance("SHA-256").digest(content.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 }
 
 /** Shared by the existing notification listener and panel activity. */

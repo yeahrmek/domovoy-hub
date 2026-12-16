@@ -108,6 +108,7 @@ fun PanelRooms(
     /** Mi Home's active notifications, shown inside its launcher card. */
     miHomeMessages: List<MiHomeNotification> = emptyList(),
     miHomeStatus: MiHomeNotificationStatus = MiHomeNotificationStatus.Connected,
+    onDismissMiHomeMessage: (MiHomeNotification) -> Unit = {},
     deviceRefresh: DeviceRefreshState = DeviceRefreshState(),
     onRefreshDevices: (() -> Unit)? = null,
     cardPreferences: CardPreferences = CardPreferences(),
@@ -624,7 +625,7 @@ fun PanelRooms(
                         }.forEach { tile ->
                             add(
                                 PanelTile("$room/launcher:${tile.packageName}", TileFormat.Launcher, label = "${tile.name}, ${tile.room.orEmpty()}") { modifier ->
-                                    LauncherTile(tile, modifier = modifier, showRoom = showRoom, onOpen = onOpenApp, error = launcherErrors[tile.packageName], messages = miHomeMessages, notificationStatus = miHomeStatus)
+                                    LauncherTile(tile, modifier = modifier, showRoom = showRoom, onOpen = onOpenApp, error = launcherErrors[tile.packageName], messages = miHomeMessages, notificationStatus = miHomeStatus, onDismissMessage = onDismissMiHomeMessage)
                                 },
                             )
                         }

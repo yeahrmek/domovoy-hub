@@ -29,6 +29,7 @@ fun LauncherTile(
     /** Mi Home's active notifications; only its own card shows them. */
     messages: List<MiHomeNotification> = emptyList(),
     notificationStatus: MiHomeNotificationStatus = MiHomeNotificationStatus.Connected,
+    onDismissMessage: (MiHomeNotification) -> Unit = {},
 ) {
     // Nothing is read here, so there is no on/off to be in a mood about: the tile sits on the
     // unread step of the ramp unless it cannot do its single job, and a missing app is the only bad
@@ -43,7 +44,7 @@ fun LauncherTile(
         onClick = if (tile.openable) ({ onOpen(tile.packageName) }) else null,
         content = {
             if (tile.packageName == MI_HOME_PACKAGE) {
-                MiHomeMessages(messages, notificationStatus, onOpenApp = if (tile.openable) ({ onOpen(tile.packageName) }) else null)
+                MiHomeMessages(messages, notificationStatus, onDismissMessage, onOpenApp = if (tile.openable) ({ onOpen(tile.packageName) }) else null)
             }
         },
     )
