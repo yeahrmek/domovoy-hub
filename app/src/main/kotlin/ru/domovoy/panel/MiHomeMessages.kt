@@ -75,7 +75,7 @@ fun MiHomeMessages(
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(messageCount(messages.size), style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp, lineHeight = 18.sp), color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(newest.text.ifBlank { newest.title }, style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(visible(newest.text).ifBlank { visible(newest.title) }, style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -103,8 +103,8 @@ fun MiHomeMessages(
                     itemsIndexed(messages, key = { _, message -> message.key }) { index, message ->
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            if (message.title.isNotBlank()) Text(message.title, style = MaterialTheme.typography.titleSmall)
-                            if (message.text.isNotBlank()) Text(message.text, style = MaterialTheme.typography.bodyMedium)
+                            visible(message.title).takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
+                            visible(message.text).takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                             Text(
                                 Instant.ofEpochMilli(message.postedAt).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM HH:mm")),
                                 style = MaterialTheme.typography.bodySmall,
@@ -129,6 +129,20 @@ fun MiHomeMessages(
         }
     }
 }
+
+/** Mi Home tags device identity in brackets, such as 【робот-пылесос-…】; the wall shows only the message. */
+internal fun visible(text: String): String {
+    var shown = text
+    while (true) {
+        val stripped = BRACKET_TAG.replace(shown, "")
+        if (stripped == shown) break
+        shown = stripped
+    }
+    return shown.lineSequence().map { it.trim().replace(INLINE_WHITESPACE, " ") }.filter { it.isNotBlank() }.joinToString("\n")
+}
+
+private val BRACKET_TAG = Regex("""\[[^\[\]]*]|【[^【】]*】""")
+private val INLINE_WHITESPACE = Regex("""[ \t]+""")
 
 private fun messageCount(count: Int): String = when {
     count % 100 in 11..14 -> "$count сообщений"

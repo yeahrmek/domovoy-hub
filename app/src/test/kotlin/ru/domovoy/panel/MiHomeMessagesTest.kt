@@ -95,6 +95,20 @@ class MiHomeMessagesTest {
         compose.onNodeWithText("Проверьте бак для грязной воды").assertExists()
     }
 
+    @Test
+    fun `device tags in brackets are hidden from the preview and the list`() {
+        val message = MiHomeNotification("tag", "Робот-пылесос", "Держатель швабры не установлен\n【робот-пылесос-Коридор】", 2000)
+        compose.setContent {
+            MaterialTheme(colorScheme = panelLightScheme, typography = panelTypography) {
+                MiHomeMessages(listOf(message), MiHomeNotificationStatus.Connected)
+            }
+        }
+        compose.onNodeWithText("Держатель швабры не установлен").assertExists()
+        compose.onNodeWithText("1 сообщение").performClick()
+        compose.onNode(hasText("Держатель швабры не установлен") and inSheet).assertExists()
+        compose.onNode(hasText("Коридор", substring = true) and inSheet).assertDoesNotExist()
+    }
+
     private val inSheet = hasAnyAncestor(hasTestTag("mihome-sheet"))
 
     @Test
