@@ -79,6 +79,10 @@ internal fun TileCard(
     /** Called only when [TileAnatomy.action] supplies a secondary button. */
     onAction: () -> Unit = {},
 ) {
+    if (LocalCompactPanelCard.current) {
+        CompactDeviceCard(anatomy, paint, onClick, modifier, pending, showRoom = showRoom, toggle = toggle)
+        return
+    }
     val shape = RoundedCornerShape(TILE_CORNER)
     val failing = paint.groupFailing || paint.mood == TileMood.Failing
     val outer = modifier.fillMaxWidth().padding(TILE_PADDING).semantics {

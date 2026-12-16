@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -15,6 +16,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -37,9 +40,12 @@ class CardPolishTest {
     val compose = createComposeRule()
 
     @Test
-    fun `home light identifies brightness with an icon and retains its accessible control`() {
+    fun `room light identifies brightness with an icon and retains its accessible control`() {
         panel()
-        val home = hasAnyAncestor(hasContentDescription("Настроить: Лента, Коридор")) and hasAnyAncestor(hasTestTag("section:Главная"))
+        // Home shows the compact summary; the room card carries the inline control.
+        compose.onNode(hasText("60%") and hasAnyAncestor(hasTestTag("section:Главная")), useUnmergedTree = true).assertExists()
+        compose.onNode(hasContentDescription("Настроить: Лента, Коридор") and hasAnyAncestor(hasTestTag("section:Коридор"))).performScrollTo()
+        val home = hasAnyAncestor(hasContentDescription("Настроить: Лента, Коридор")) and hasAnyAncestor(hasTestTag("section:Коридор"))
         compose.onNode(hasTestTag("level-label-icon") and home, useUnmergedTree = true).assertIsDisplayed()
         compose.onNode(hasContentDescription("Яркость") and home).assertIsDisplayed()
         compose.onNode(hasText("Яркость") and home, useUnmergedTree = true).assertDoesNotExist()
@@ -54,7 +60,7 @@ class CardPolishTest {
         val card = compose.onNode(hasContentDescription("Настроить: Лента, Коридор") and home).getUnclippedBoundsInRoot()
         val power = compose.onNode(hasContentDescription("Питание: Лента, Коридор") and hasAnyAncestor(hasContentDescription("Настроить: Лента, Коридор")) and home).getUnclippedBoundsInRoot()
         assertTrue((card.bottom - card.top) <= 240.dp, "A simple light should fit within 240 dp: ${(card.bottom - card.top)}")
-        assertTrue((power.right - power.left) >= 64.dp && (power.bottom - power.top) >= 64.dp, "Power target: $power")
+        assertTrue((power.right - power.left).value.roundToInt() >= 64 && (power.bottom - power.top).value.roundToInt() >= 64, "Power target: $power")
     }
 
     @Test
@@ -130,7 +136,8 @@ class CardPolishTest {
         compose.onNodeWithText("Комнаты").performClick()
         compose.onNodeWithContentDescription("Перейти: Спальня").performClick()
         val room = hasAnyAncestor(hasTestTag("section:Спальня"))
-        compose.onNode(hasContentDescription("Показать бризеры: Бризеры, Спальня") and room).performClick()
+        // A narrow room card puts the unit's own icon at its centre; expand through the card's action.
+        compose.onNode(hasContentDescription("Показать бризеры: Бризеры, Спальня") and room).performSemanticsAction(SemanticsActions.OnClick)
         listOf("Низкая", "Средняя", "Высокая").forEach { speed ->
             val action = compose.onNode(hasText(speed) and room).getUnclippedBoundsInRoot()
             assertTrue((action.right - action.left).value.roundToInt() >= 64, "Fan action target: $action")

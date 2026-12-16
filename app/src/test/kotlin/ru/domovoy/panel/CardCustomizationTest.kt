@@ -53,13 +53,13 @@ class CardCustomizationTest {
     }
 
     @Test
-    fun `room cards keep the same dimensions as favourites`() {
+    fun `favourites are compact summaries of their room cards`() {
         panel(withAc = true)
         val matcher = hasContentDescription("Настроить: Кондиционер, Зал")
         val home = compose.onNode(matcher and hasAnyAncestor(hasTestTag("section:Главная"))).getUnclippedBoundsInRoot()
         val room = compose.onNode(matcher and hasAnyAncestor(hasTestTag("section:Зал"))).performScrollTo().getUnclippedBoundsInRoot()
-        assertEquals(home.right - home.left, room.right - room.left)
-        assertEquals(home.bottom - home.top, room.bottom - room.top)
+        assertTrue(home.right - home.left < room.right - room.left, "Home $home, room $room")
+        assertTrue(home.bottom - home.top < room.bottom - room.top, "Home $home, room $room")
     }
 
     @Test

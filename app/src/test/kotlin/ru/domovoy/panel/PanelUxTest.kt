@@ -243,7 +243,9 @@ class PanelUxTest {
         compose.onNode(
             hasContentDescription("Питание лампы: ${lamp.name}, Спальня") and hasAnyAncestor(hasTestTag("section:Спальня")),
         ).assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Ошибка команды: Нет связи"))
-        compose.onNodeWithText("${lamp.name}: Нет связи").assertDoesNotExist()
+        // The room card announces it rather than printing it; the compact Home summary prints it.
+        compose.onNode(hasText("${lamp.name}: Нет связи") and hasAnyAncestor(hasTestTag("section:Спальня"))).assertDoesNotExist()
+        compose.onNode(hasText("${lamp.name}: Нет связи") and hasAnyAncestor(hasTestTag("section:Главная"))).assertIsDisplayed()
     }
 
     @Test

@@ -57,6 +57,8 @@ internal fun BreezerGroupTile(
         ),
         paint = paint, polledAt = state.lastPolledAt, now = now, interval = interval,
         pending = pending, modifier = modifier, showValue = false,
+        compactValue = tiles.count { it.error != null || it.online == false }.takeIf { it > 0 }?.let { "$it нет связи" }
+            ?: "${tiles.count { it.isOn == true }} из ${tiles.size} вкл.",
         onOpen = onOpen, openLabel = if (open) "Свернуть" else "Показать бризеры", expanded = open,
         toggle = {
             TilePowerButton(

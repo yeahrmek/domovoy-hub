@@ -18,6 +18,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import ru.domovoy.R
@@ -69,6 +71,9 @@ private val HEADING_BOTTOM = 8.dp
 
 /** Align room headings with tile text: 4 dp outer padding plus 12 dp content padding. */
 private val HEADING_INDENT = 16.dp
+
+/** Narrowest compact Home card; a 753 dp portrait tablet fits five. */
+private val COMPACT_CARD_WIDTH = 144.dp
 
 /** Home and rooms share one scroll and card layout; favourites and order are user preferences. */
 @Composable
@@ -524,6 +529,7 @@ fun PanelRooms(
                                             pending = group.lamps.any { it.id in bulbs.pending },
                                             modifier = modifier,
                                             showValue = false,
+                                            compactValue = promoted(group),
                                             controls = { BulbGroupControls(group, bulbs, sharedFailure, onToggleBulb) },
                                             toggle = {
                                                 TilePowerButton(
@@ -693,6 +699,9 @@ private class PanelTile(
     val content: @Composable (Modifier) -> Unit,
 ) {
     val id: String get() = key.substringAfter("/")
+
+    /** Wide cards and expanded groups take a whole row. */
+    val spansRow: Boolean get() = format == TileFormat.Wide || children.isNotEmpty()
 }
 
 private fun RoomSection.cardKeys(): List<String> = buildList {
@@ -760,7 +769,24 @@ private fun LazyGridScope.homeTiles(
                 }
             },
         ) {
-            val columns = if (maxWidth / LocalDensity.current.fontScale >= 600.dp) 2 else 1
+            // Home is a dense grid of compact summaries; rooms keep their controls in narrower cards.
+            val compactSection = prefix == "Главная"
+            val effectiveWidth = maxWidth / LocalDensity.current.fontScale
+            val columns = if (compactSection) {
+                (effectiveWidth / COMPACT_CARD_WIDTH).toInt().coerceIn(1, 5)
+            } else {
+                if (effectiveWidth >= 600.dp) 3 else 1
+            }
+            val baseType = MaterialTheme.typography
+            val cardType = if (compactSection) {
+                baseType
+            } else {
+                baseType.copy(
+                    titleMedium = baseType.titleMedium.copy(fontSize = 16.sp, lineHeight = 20.sp),
+                    bodyMedium = baseType.bodyMedium.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                    headlineSmall = baseType.headlineSmall.copy(fontSize = 20.sp, lineHeight = 26.sp),
+                )
+            }
             Layout(
                 modifier = Modifier.fillMaxWidth().onGloballyPositioned {
                     val origin = it.localToRoot(Offset.Zero)
@@ -798,8 +824,12 @@ private fun LazyGridScope.homeTiles(
                                     onDragPosition(position)
                                 },
                             ) { actions ->
-                                tile.content(Modifier.fillMaxWidth().then(actions))
-                                tile.children.forEach { child -> key(child.key) { child.content(Modifier.fillMaxWidth()) } }
+                                MaterialTheme(typography = cardType) {
+                                    CompositionLocalProvider(LocalCompactPanelCard provides (compactSection && !tile.spansRow)) {
+                                        tile.content(Modifier.fillMaxWidth().then(actions))
+                                    }
+                                    tile.children.forEach { child -> key(child.key) { child.content(Modifier.fillMaxWidth()) } }
+                                }
                             }
                         }
                     }
@@ -808,25 +838,29 @@ private fun LazyGridScope.homeTiles(
                 val width = constraints.maxWidth
                 val columnWidth = width / columns
                 val placeables = entries.mapIndexed { index, tile ->
-                    tile.id to measurables[index].measure(Constraints.fixedWidth(if (tile.format == TileFormat.Wide) width else columnWidth))
+                    tile.id to measurables[index].measure(Constraints.fixedWidth(if (tile.spansRow) width else columnWidth))
                 }.toMap()
                 val byId = entries.associateBy { it.id }
                 val order = (preview.orEmpty() + keys).distinct().filter { it in byId }
                 val heights = IntArray(columns)
                 val positions = mutableMapOf<String, IntOffset>()
                 var lane = 0
+                var compactRowTop = 0
                 order.forEach { id ->
                     val tile = byId.getValue(id)
                     val card = placeables.getValue(id)
-                    if (tile.format == TileFormat.Wide) {
+                    if (tile.spansRow) {
                         val top = heights.max()
                         positions[id] = IntOffset(0, top)
                         heights.fill(top + card.height)
                         lane = 0
                     } else {
                         val column = lane++ % columns
-                        positions[id] = IntOffset(column * columnWidth, heights[column])
-                        heights[column] += card.height
+                        // Compact cards sit in aligned rows; room cards pack into columns.
+                        if (compactSection && column == 0) compactRowTop = heights.max()
+                        val top = if (compactSection) compactRowTop else heights[column]
+                        positions[id] = IntOffset(column * columnWidth, top)
+                        heights[column] = top + card.height
                     }
                 }
                 layout(width, heights.max()) {

@@ -56,6 +56,8 @@ internal fun HomeDeviceTile(
     toggle: @Composable () -> Unit = {},
     primaryControl: (@Composable () -> Unit)? = null,
     controls: @Composable () -> Unit = {},
+    /** The one short value a compact Home card shows; controls stay in details. */
+    compactValue: String? = anatomy.promoted,
 ) {
     val stale = notUpdating(null, polledAt, now, interval)
     val failing = commandError != null || paint.groupFailing || stale || paint.mood == TileMood.Failing
@@ -69,6 +71,19 @@ internal fun HomeDeviceTile(
             expanded?.let { if (it) "Развёрнуто" else "Свёрнуто" },
             failureReason ?: anatomy.status.takeIf { cardText(it) != it },
         ).joinToString(". ")
+    }
+    if (LocalCompactPanelCard.current) {
+        CompactDeviceCard(
+            anatomy = anatomy.copy(promoted = compactValue),
+            paint = paint,
+            onOpen = onOpen,
+            modifier = modifier.semantics { contentDescription = "$openLabel: ${anatomy.name}, ${anatomy.room ?: "Без комнаты"}" },
+            pending = pending,
+            problem = failureReason,
+            expanded = expanded,
+            toggle = toggle,
+        )
+        return
     }
     Card(
         modifier = modifier.fillMaxWidth().padding(6.dp).then(if (headerOpensOnly) Modifier else openAction),

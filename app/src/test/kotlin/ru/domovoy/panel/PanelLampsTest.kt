@@ -109,6 +109,8 @@ class PanelLampsTest {
                 preferences = CardPreferences(favourites = listOf("lamps:Спальня")),
             )
         }
+        // The compact Home card summarises the group; expanding it shows each lamp's power.
+        compose.onNode(hasContentDescription("Показать лампы", substring = true) and hasAnyAncestor(hasTestTag("section:Главная"))).performClick()
         homeIcon(1).assertIsNotEnabled()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Нет данных"))
         homeIcon(7).assertIsEnabled().assertIsOff()

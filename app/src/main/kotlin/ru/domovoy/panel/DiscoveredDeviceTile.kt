@@ -130,6 +130,9 @@ private fun HumidifierTile(
         commandError = error,
         onOpen = onOpen,
         showValue = false,
+        compactValue = listOf("temperature", "humidity").joinToString(" · ") { instance ->
+            tile.properties[instance]?.let { propertyValue(it.value, it.unit) } ?: "—"
+        },
         toggle = {
             if (canTogglePower(tile)) {
                 TilePowerButton(tile.name, tile.room, tile.onOff?.isOn == true, paint.mood, onToggle, enabled = !pending)
