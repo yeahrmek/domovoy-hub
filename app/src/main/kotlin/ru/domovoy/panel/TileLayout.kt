@@ -17,7 +17,6 @@ internal const val NARROW_SPAN = 3
 
 /** Formats form separate rows, from detailed controls down to simple launch actions. */
 internal enum class TileFormat(val minimumWidth: Int, val columns: Int) {
-    Featured(300, 1),
     Wide(300, 1),
     Control(300, 2),
     Reading(248, 3),

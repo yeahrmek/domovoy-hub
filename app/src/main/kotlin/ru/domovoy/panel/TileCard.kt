@@ -9,7 +9,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -44,7 +46,7 @@ import androidx.compose.ui.unit.dp
 import ru.domovoy.R
 
 /** One corner radius for every tile width. */
-private val TILE_CORNER = 12.dp
+private val TILE_CORNER = 16.dp
 
 /** Wall controls use a 64 dp minimum for standing, arm’s-length interaction. */
 internal val MIN_TOUCH = 64.dp
@@ -78,7 +80,13 @@ internal fun TileCard(
     level: @Composable () -> Unit = {},
     /** Called only when [TileAnatomy.action] supplies a secondary button. */
     onAction: () -> Unit = {},
+    /** Extra lines under the status, such as the app's notifications. */
+    content: @Composable () -> Unit = {},
 ) {
+    if (LocalCompactPanelCard.current) {
+        CompactDeviceCard(anatomy, paint, onClick, modifier, pending, showRoom = showRoom, toggle = toggle, content = content)
+        return
+    }
     val shape = RoundedCornerShape(TILE_CORNER)
     val failing = paint.groupFailing || paint.mood == TileMood.Failing
     val outer = modifier.fillMaxWidth().padding(TILE_PADDING).semantics {
@@ -92,11 +100,11 @@ internal fun TileCard(
     val border = groupFailureBorder(paint) ?: BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     if (onClick == null) {
         Card(modifier = outer, shape = shape, colors = colors, border = border) {
-            TileBody(anatomy, paint, showRoom, pending, hasLevel, format, toggle, level, onAction)
+            TileBody(anatomy, paint, showRoom, pending, hasLevel, format, toggle, level, onAction, content)
         }
     } else {
         Card(onClick = onClick, modifier = outer, shape = shape, colors = colors, border = border) {
-            TileBody(anatomy, paint, showRoom, pending, hasLevel, format, toggle, level, onAction)
+            TileBody(anatomy, paint, showRoom, pending, hasLevel, format, toggle, level, onAction, content)
         }
     }
 }
@@ -113,6 +121,7 @@ private fun TileBody(
     toggle: @Composable () -> Unit,
     level: @Composable () -> Unit,
     onAction: () -> Unit,
+    content: @Composable () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(TILE_CONTENT_PADDING), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -121,18 +130,21 @@ private fun TileBody(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             TileArt(anatomy.art, paint.mood)
-            Column(Modifier.weight(1f)) {
-                Text(text = anatomy.name, style = MaterialTheme.typography.titleMedium)
-                if (showRoom) {
-                    Text(
-                        text = anatomy.room ?: "Без комнаты",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            Spacer(Modifier.weight(1f))
             toggle()
             TileActionButton(anatomy.action, onAction, enabled = !pending)
+        }
+        // Name and room get their own line so narrow room cards never break a word.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(text = anatomy.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.alignByBaseline())
+            if (showRoom) {
+                Text(
+                    text = anatomy.room ?: "Без комнаты",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.alignByBaseline(),
+                )
+            }
         }
         PromotedValue(anatomy.promoted ?: "—".takeIf { format == TileFormat.Reading || format == TileFormat.Control })
         if (hasLevel) level()
@@ -150,6 +162,7 @@ private fun TileBody(
         } else {
             anatomy.detail?.let { StatusText(cardText(it)) }
         }
+        content()
     }
 }
 
@@ -220,12 +233,15 @@ private val ACTION_BUTTON_SIZE = 40.dp
 private val ACTION_GLYPH_SIZE = 24.dp
 
 /** The visible power disc inside its larger wall-sized touch target. */
-private val POWER_BUTTON_SIZE = 56.dp
+private val POWER_BUTTON_SIZE = 32.dp
 
 /** The power symbol inside that disc. */
-private val POWER_GLYPH_SIZE = 28.dp
+private val POWER_GLYPH_SIZE = 20.dp
 
-/** Power is accented only when confirmed on; the full 64 dp box is the touch target. */
+/**
+ * Power is a small disc, softly lime only when confirmed on; the 64 dp box around it is the
+ * touch target. With [text] the disc is followed by the action word and the whole row toggles.
+ */
 @Composable
 internal fun TilePowerButton(
     deviceName: String,
@@ -240,9 +256,10 @@ internal fun TilePowerButton(
 ) {
     val label = stringResource(R.string.device_power, listOfNotNull(deviceName, room).joinToString(", "))
     val accented = TileMark.Power in marks(mood)
+    val compact = LocalCompactPanelCard.current
     val container =
-        if (accented) MaterialTheme.colorScheme.primaryFixedDim else MaterialTheme.colorScheme.surfaceContainerHighest
-    val icon = if (accented) tileOnAccent() else MaterialTheme.colorScheme.outline
+        if (accented) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+    val glyph = if (accented) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
     val alpha = if (enabled) 1f else 0.38f
     val toggle = Modifier
         .semantics { contentDescription = label }
@@ -252,49 +269,39 @@ internal fun TilePowerButton(
             role = Role.Switch,
             onValueChange = { onToggle() },
         )
-    if (text != null) {
-        Row(
-            modifier = modifier
-                .heightIn(min = MIN_TOUCH)
-                .clip(RoundedCornerShape(10.dp))
-                .background(container.copy(alpha = alpha))
-                .then(toggle)
-                .padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_power_settings_new),
-                contentDescription = null,
-                modifier = Modifier.size(POWER_GLYPH_SIZE),
-                tint = (if (accented) tileOnAccent() else MaterialTheme.colorScheme.onSurface).copy(alpha = alpha),
-            )
-            Text(
-                text,
-                style = MaterialTheme.typography.titleMedium,
-                color = (if (accented) tileOnAccent() else MaterialTheme.colorScheme.onSurface).copy(alpha = alpha),
-            )
-        }
-        return
-    }
-    Box(
-        modifier = modifier
-            .size(MIN_TOUCH)
-            .then(toggle),
-        contentAlignment = Alignment.Center,
-    ) {
+    val disc: @Composable () -> Unit = {
         Box(
-            modifier = Modifier.size(POWER_BUTTON_SIZE).clip(RoundedCornerShape(10.dp)).background(container.copy(alpha = alpha)),
+            modifier = Modifier.size(if (compact) 30.dp else POWER_BUTTON_SIZE).clip(CircleShape).background(container.copy(alpha = alpha)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_power_settings_new),
                 contentDescription = null,
-                modifier = Modifier.size(POWER_GLYPH_SIZE),
-                tint = icon.copy(alpha = alpha),
+                modifier = Modifier.size(if (compact) 18.dp else POWER_GLYPH_SIZE),
+                tint = glyph.copy(alpha = alpha),
             )
         }
     }
+    if (text != null) {
+        Row(
+            modifier = modifier
+                .heightIn(min = MIN_TOUCH)
+                .clip(RoundedCornerShape(10.dp))
+                .then(toggle)
+                .padding(end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            disc()
+            Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha))
+        }
+        return
+    }
+    Box(
+        // Leave a fractional-dp reserve for pixel rounding at non-integer screen densities.
+        modifier = modifier.size(MIN_TOUCH + 0.25.dp).then(toggle),
+        contentAlignment = Alignment.Center,
+    ) { disc() }
 }
 
 /** An outlined secondary action at the end of the art row; wide tiles have room for one. */

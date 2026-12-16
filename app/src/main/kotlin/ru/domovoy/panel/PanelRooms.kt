@@ -18,6 +18,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -53,6 +54,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import ru.domovoy.R
 import ru.domovoy.core.Device
+import ru.domovoy.integrations.xiaomi.MiHomeNotification
+import ru.domovoy.integrations.xiaomi.MiHomeNotificationStatus
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -69,6 +72,9 @@ private val HEADING_BOTTOM = 8.dp
 
 /** Align room headings with tile text: 4 dp outer padding plus 12 dp content padding. */
 private val HEADING_INDENT = 16.dp
+
+/** Narrowest compact Home card; a 753 dp portrait tablet fits five. */
+private val COMPACT_CARD_WIDTH = 144.dp
 
 /** Home and rooms share one scroll and card layout; favourites and order are user preferences. */
 @Composable
@@ -99,7 +105,9 @@ fun PanelRooms(
     launcherErrors: Map<String, String> = emptyMap(),
     onPanelAccess: (() -> Unit)? = null,
     accessMessage: String? = null,
-    notificationContent: @Composable () -> Unit = {},
+    /** Mi Home's active notifications, shown inside its launcher card. */
+    miHomeMessages: List<MiHomeNotification> = emptyList(),
+    miHomeStatus: MiHomeNotificationStatus = MiHomeNotificationStatus.Connected,
     deviceRefresh: DeviceRefreshState = DeviceRefreshState(),
     onRefreshDevices: (() -> Unit)? = null,
     cardPreferences: CardPreferences = CardPreferences(),
@@ -251,8 +259,6 @@ fun PanelRooms(
             (listOfNotNull(intercom) + quickApps).firstNotNullOfOrNull { launcherErrors[it.packageName] }?.let { reason ->
                 Text(reason, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite })
             }
-            // Full-span rows preserve the hoisted scroll state.
-            notificationContent()
             LazyVerticalGrid(
                 columns = GridCells.Fixed(COLUMNS),
                 state = scroll,
@@ -354,7 +360,7 @@ fun PanelRooms(
                     val entries = buildList {
                         section.acs.forEach { tile ->
                             add(
-                                PanelTile("$room/ac:${tile.id}", TileFormat.Featured, label = "${tile.name}, ${tile.room.orEmpty()}") { modifier ->
+                                PanelTile("$room/ac:${tile.id}", TileFormat.Control, label = "${tile.name}, ${tile.room.orEmpty()}") { modifier ->
 
                                     HomeDeviceTile(
                                         anatomy = anatomy(tile, now, acs.commandErrors[tile.id]),
@@ -366,15 +372,19 @@ fun PanelRooms(
                                         pending = tile.id in acs.pending,
                                         modifier = modifier,
                                         onOpen = { openSheet.value = tile.id },
-                                        primaryControl = {
+                                        showValue = false,
+                                        controls = {
                                             val bounds = tile.bounds
                                             if (bounds != null) {
-                                                OrbitTemperatureControl(
+                                                LevelControl(
                                                     id = tile.id,
                                                     value = tile.targetTemperature,
                                                     bounds = bounds,
                                                     enabled = tile.id !in acs.pending,
+                                                    label = "Температура",
                                                     unit = if (tile.unit == "unit.temperature.celsius") "°C" else "",
+                                                    showBounds = false,
+                                                    prominentValue = true,
                                                     onSetValue = { onSetTemperature(tile.id, it) },
                                                 )
                                             } else {
@@ -524,6 +534,7 @@ fun PanelRooms(
                                             pending = group.lamps.any { it.id in bulbs.pending },
                                             modifier = modifier,
                                             showValue = false,
+                                            compactValue = promoted(group),
                                             controls = { BulbGroupControls(group, bulbs, sharedFailure, onToggleBulb) },
                                             toggle = {
                                                 TilePowerButton(
@@ -613,7 +624,7 @@ fun PanelRooms(
                         }.forEach { tile ->
                             add(
                                 PanelTile("$room/launcher:${tile.packageName}", TileFormat.Launcher, label = "${tile.name}, ${tile.room.orEmpty()}") { modifier ->
-                                    LauncherTile(tile, modifier = modifier, showRoom = showRoom, onOpen = onOpenApp, error = launcherErrors[tile.packageName])
+                                    LauncherTile(tile, modifier = modifier, showRoom = showRoom, onOpen = onOpenApp, error = launcherErrors[tile.packageName], messages = miHomeMessages, notificationStatus = miHomeStatus)
                                 },
                             )
                         }
@@ -693,6 +704,9 @@ private class PanelTile(
     val content: @Composable (Modifier) -> Unit,
 ) {
     val id: String get() = key.substringAfter("/")
+
+    /** Wide cards and expanded groups take a whole row. */
+    val spansRow: Boolean get() = format == TileFormat.Wide || children.isNotEmpty()
 }
 
 private fun RoomSection.cardKeys(): List<String> = buildList {
@@ -760,7 +774,9 @@ private fun LazyGridScope.homeTiles(
                 }
             },
         ) {
-            val columns = if (maxWidth / LocalDensity.current.fontScale >= 600.dp) 2 else 1
+            // Home and rooms are the same dense grid of compact summaries; details hold the controls.
+            val effectiveWidth = maxWidth / LocalDensity.current.fontScale
+            val columns = (effectiveWidth / COMPACT_CARD_WIDTH).toInt().coerceIn(1, 5)
             Layout(
                 modifier = Modifier.fillMaxWidth().onGloballyPositioned {
                     val origin = it.localToRoot(Offset.Zero)
@@ -798,7 +814,9 @@ private fun LazyGridScope.homeTiles(
                                     onDragPosition(position)
                                 },
                             ) { actions ->
-                                tile.content(Modifier.fillMaxWidth().then(actions))
+                                CompositionLocalProvider(LocalCompactPanelCard provides !tile.spansRow) {
+                                    tile.content(Modifier.fillMaxWidth().then(actions))
+                                }
                                 tile.children.forEach { child -> key(child.key) { child.content(Modifier.fillMaxWidth()) } }
                             }
                         }
@@ -808,25 +826,29 @@ private fun LazyGridScope.homeTiles(
                 val width = constraints.maxWidth
                 val columnWidth = width / columns
                 val placeables = entries.mapIndexed { index, tile ->
-                    tile.id to measurables[index].measure(Constraints.fixedWidth(if (tile.format == TileFormat.Wide) width else columnWidth))
+                    tile.id to measurables[index].measure(Constraints.fixedWidth(if (tile.spansRow) width else columnWidth))
                 }.toMap()
                 val byId = entries.associateBy { it.id }
                 val order = (preview.orEmpty() + keys).distinct().filter { it in byId }
                 val heights = IntArray(columns)
                 val positions = mutableMapOf<String, IntOffset>()
                 var lane = 0
+                var compactRowTop = 0
                 order.forEach { id ->
                     val tile = byId.getValue(id)
                     val card = placeables.getValue(id)
-                    if (tile.format == TileFormat.Wide) {
+                    if (tile.spansRow) {
                         val top = heights.max()
                         positions[id] = IntOffset(0, top)
                         heights.fill(top + card.height)
                         lane = 0
                     } else {
                         val column = lane++ % columns
-                        positions[id] = IntOffset(column * columnWidth, heights[column])
-                        heights[column] += card.height
+                        // Compact cards sit in aligned rows.
+                        if (column == 0) compactRowTop = heights.max()
+                        val top = compactRowTop
+                        positions[id] = IntOffset(column * columnWidth, top)
+                        heights[column] = top + card.height
                     }
                 }
                 layout(width, heights.max()) {

@@ -67,7 +67,6 @@ import ru.domovoy.kiosk.PanelKiosk
 import ru.domovoy.kiosk.lockTaskChanges
 import ru.domovoy.panel.AdaptivePolling
 import ru.domovoy.panel.CardPreferencesStore
-import ru.domovoy.panel.MiHomeMessages
 import ru.domovoy.panel.PanelRooms
 import ru.domovoy.panel.QuickAppPicker
 import ru.domovoy.panel.QuickAppStore
@@ -480,9 +479,9 @@ private fun Panel(
         openSheet = openSheet,
         roomPickerOpen = roomPickerOpen,
         launcherErrors = launcherErrors,
-        notificationContent = {
-            if (callState != CallState.Active) MiHomeMessages(miHomeMessages, miHomeStatus)
-        },
+        // An active intercom call hides Mi Home's messages and closes their list.
+        miHomeMessages = if (callState != CallState.Active) miHomeMessages else emptyList(),
+        miHomeStatus = if (callState != CallState.Active) miHomeStatus else MiHomeNotificationStatus.Connected,
         onPanelAccess = onPanelAccess,
         accessMessage = accessMessage,
         deviceRefresh = deviceRefresh,

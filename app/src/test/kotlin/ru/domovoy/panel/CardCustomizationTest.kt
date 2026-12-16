@@ -58,8 +58,8 @@ class CardCustomizationTest {
         val matcher = hasContentDescription("Настроить: Кондиционер, Зал")
         val home = compose.onNode(matcher and hasAnyAncestor(hasTestTag("section:Главная"))).getUnclippedBoundsInRoot()
         val room = compose.onNode(matcher and hasAnyAncestor(hasTestTag("section:Зал"))).performScrollTo().getUnclippedBoundsInRoot()
-        assertEquals(home.right - home.left, room.right - room.left)
-        assertEquals(home.bottom - home.top, room.bottom - room.top)
+        assertEquals((home.right - home.left).value, (room.right - room.left).value, 0.01f)
+        assertEquals((home.bottom - home.top).value, (room.bottom - room.top).value, 0.01f)
     }
 
     @Test
