@@ -92,6 +92,36 @@ class CardPolishTest {
     }
 
     @Test
+    fun `detail steps share one pill beside the label and leave the slider its full width`() {
+        val sent = mutableListOf<Double>()
+        compose.setContent {
+            MaterialTheme(colorScheme = panelLightScheme, typography = panelTypography) {
+                Surface {
+                    LevelControl(
+                        id = "ac",
+                        value = 22.0,
+                        bounds = ru.domovoy.core.Bounds(16.0, 32.0, 1.0),
+                        onSetValue = { sent += it },
+                        label = "Температура",
+                        unit = "°C",
+                        stepButtons = true,
+                    )
+                }
+            }
+        }
+        val root = compose.onRoot().getUnclippedBoundsInRoot()
+        val slider = compose.onNodeWithContentDescription("Температура").getUnclippedBoundsInRoot()
+        val minus = compose.onNodeWithContentDescription("Уменьшить").getUnclippedBoundsInRoot()
+        val plus = compose.onNodeWithContentDescription("Увеличить").getUnclippedBoundsInRoot()
+        assertTrue(slider.right - slider.left >= root.right - root.left - 1.dp, "Slider $slider in $root")
+        assertTrue(minus.bottom <= slider.top && plus.bottom <= slider.top, "Steps sit above the rail: $minus $plus $slider")
+        listOf(minus, plus).forEach { assertTrue((it.right - it.left).value.roundToInt() >= 64 && (it.bottom - it.top).value.roundToInt() >= 64, "Step target: $it") }
+        compose.onNodeWithContentDescription("Увеличить").performClick()
+        compose.onNodeWithContentDescription("Уменьшить").performClick()
+        kotlin.test.assertEquals(listOf(23.0, 22.0), sent)
+    }
+
+    @Test
     @Config(qualifiers = "w375dp-h851dp-port-340dpi")
     fun `large text leaves breathing room between the brand and clock`() {
         compose.setContent {
