@@ -3,6 +3,8 @@ package ru.domovoy.panel
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import org.junit.Rule
 import org.junit.Test
@@ -58,7 +60,7 @@ class CardCopyTest {
                 DeviceSheet(details, onDismiss = {})
             }
         }
-        compose.onNodeWithText("22 °C").assertIsDisplayed()
+        compose.onAllNodesWithText("22 °C").onFirst().assertIsDisplayed()
         compose.onNodeWithText("Только что").assertDoesNotExist()
         compose.onNodeWithText("назад", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Время неизвестно").assertDoesNotExist()

@@ -4,17 +4,16 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.triStateToggleable
@@ -35,6 +34,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ru.domovoy.R
 import ru.domovoy.core.ColorSetting
@@ -45,6 +45,17 @@ private val CONTROL_CORNER = 18.dp
 private val CONTROL_GAP = 12.dp
 private val CONTROL_ICON = 26.dp
 private val CONTROL_PADDING = 14.dp
+
+/**
+ * The one highlight for everything selected or on: chosen modes, lit switches, power, and the
+ * filled part of a slider. A strong fill, because a pale tint vanishes from arm's length.
+ */
+@Composable
+internal fun highlightContainer(): Color = MaterialTheme.colorScheme.primaryFixed
+
+/** Glyphs and words on [highlightContainer]. */
+@Composable
+internal fun onHighlight(): Color = MaterialTheme.colorScheme.onPrimaryFixed
 
 /** A vendor spelling made short and readable while leaving unknown future values intact. */
 internal fun capabilityLabel(value: String): String = when (value) {
@@ -129,10 +140,7 @@ internal fun ModeControls(
     modes.entries.sortedBy { order.indexOf(it.key).let { index -> if (index < 0) Int.MAX_VALUE else index } }
         .forEach { (instance, mode) ->
             ControlSection(titles[instance] ?: capabilityLabel(instance)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(CONTROL_GAP),
-                ) {
+                FillingRow(Modifier.selectableGroup()) {
                     mode.available.forEach { value ->
                         CapabilityButton(
                             label = capabilityLabel(value),
@@ -140,6 +148,7 @@ internal fun ModeControls(
                             selected = mode.current == value,
                             enabled = enabled,
                             onClick = { onSetMode(instance, value) },
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
@@ -182,10 +191,7 @@ internal fun ToggleControls(
 ) {
     if (toggles.isEmpty()) return
     ControlSection("Дополнительно") {
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(CONTROL_GAP),
-        ) {
+        FillingRow {
             toggles.forEach { (instance, toggle) ->
                 CapabilityButton(
                     label = capabilityLabel(instance),
@@ -198,6 +204,7 @@ internal fun ToggleControls(
                     },
                     enabled = enabled,
                     onClick = { onSetToggle(instance, toggle.isOn != true) },
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
@@ -249,10 +256,7 @@ internal fun ColorControls(
     }
     if (scenes.isNotEmpty()) {
         ControlSection("Сцены") {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(CONTROL_GAP),
-            ) {
+            FillingRow(Modifier.selectableGroup()) {
                 scenes.forEach { scene ->
                     CapabilityButton(
                         label = capabilityLabel(scene),
@@ -260,11 +264,26 @@ internal fun ColorControls(
                         selected = color?.instance == "scene" && color.scene == scene,
                         enabled = enabled,
                         onClick = { onSetScene(scene) },
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
         }
     }
+}
+
+/** Buttons share the full width and wrap to a new line, instead of leaving the right side empty. */
+@Composable
+private fun FillingRow(
+    modifier: Modifier = Modifier,
+    content: @Composable FlowRowScope.() -> Unit,
+) {
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(CONTROL_GAP),
+        verticalArrangement = Arrangement.spacedBy(CONTROL_GAP),
+        content = content,
+    )
 }
 
 @Composable
@@ -293,10 +312,8 @@ private fun CapabilityButton(
     toggleState: ToggleableState? = null,
     showIcon: Boolean = true,
 ) {
-    val container =
-        if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest
-    val content =
-        if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    val container = if (selected) highlightContainer() else MaterialTheme.colorScheme.surfaceContainerHighest
+    val content = if (selected) onHighlight() else MaterialTheme.colorScheme.onSurfaceVariant
     val interaction = if (toggleState == null) {
         Modifier.selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
     } else {
@@ -319,7 +336,12 @@ private fun CapabilityButton(
                 modifier = Modifier.size(CONTROL_ICON),
             )
         }
-        Text(text = label, style = MaterialTheme.typography.labelMedium, color = content)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = content,
+            fontWeight = if (selected) FontWeight.SemiBold else null,
+        )
     }
 }
 
@@ -334,7 +356,7 @@ private fun RgbSwatch(
     Box(
         modifier =
         Modifier.size(MIN_TOUCH).alpha(if (enabled) 1f else 0.38f).clip(CircleShape).background(color)
-            .border(2.dp, MaterialTheme.colorScheme.outline, CircleShape)
+            .border(if (selected) 4.dp else 2.dp, if (selected) highlightContainer() else MaterialTheme.colorScheme.outline, CircleShape)
             .semantics {
                 contentDescription = label
                 this.selected = selected

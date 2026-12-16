@@ -81,7 +81,20 @@ internal data class SheetReading(
     val value: String,
     /** How old it is, in full and always said. See [sheetAge]. */
     val age: String,
+    /**
+     * The sheet control that already displays this value: the lit power button, the slider's own
+     * number, the selected speed. While that control is on the sheet the reading is not printed again.
+     * Null for a value no control shows, and for an unknown value, which stays visibly unknown.
+     */
+    val shownBy: SheetAction? = null,
 )
+
+/** Readings the sheet prints, after dropping the ones a control on it already shows. */
+internal val TileSheet.printedReadings: List<SheetReading>
+    get() = readings.filter { it.shownBy == null || it.shownBy !in actions }
+
+/** Power is shown by the button only once the device reported it; "no data" stays written out. */
+private fun powerShown(isOn: Boolean?): SheetAction? = SheetAction.Power.takeIf { isOn != null }
 
 /** The range a sheet's level control drives, and where in it the last reading sat. */
 internal data class SheetLevel(
@@ -143,8 +156,8 @@ internal fun sheet(
     room = tile.room,
     art = art(tile),
     readings = listOfNotNull(
-        SheetReading("Питание", power(tile.isOn), sheetAge(tile.powerLastUpdated, now)),
-        SheetReading("Задано", promoted(tile) ?: UNKNOWN, sheetAge(tile.temperatureLastUpdated, now)),
+        SheetReading("Питание", power(tile.isOn), sheetAge(tile.powerLastUpdated, now), powerShown(tile.isOn)),
+        SheetReading("Задано", promoted(tile) ?: UNKNOWN, sheetAge(tile.temperatureLastUpdated, now), SheetAction.Level),
         tile.measuredTemperature?.let {
             SheetReading("В комнате", measured(it, DEGREES), sheetAge(tile.measuredTemperatureLastUpdated, now))
         },
@@ -172,7 +185,12 @@ internal fun sheet(
     room = tile.room,
     art = art(tile),
     readings = listOf(
-        SheetReading("Открытие", promoted(tile) ?: UNKNOWN, sheetAge(position(tile)?.reading ?: tile.lastUpdated, now)),
+        SheetReading(
+            "Открытие",
+            promoted(tile) ?: UNKNOWN,
+            sheetAge(position(tile)?.reading ?: tile.lastUpdated, now),
+            SheetAction.Level,
+        ),
     ),
     actions = sheetActions(subject(tile)).driving(tile.bounds),
     isOn = null,
@@ -192,8 +210,8 @@ internal fun sheet(
     room = tile.room,
     art = art(tile),
     readings = listOfNotNull(
-        SheetReading("Питание", power(tile.isOn), sheetAge(tile.powerLastUpdated, now)),
-        SheetReading("Яркость", promoted(tile) ?: UNKNOWN, sheetAge(tile.brightnessLastUpdated, now)),
+        SheetReading("Питание", power(tile.isOn), sheetAge(tile.powerLastUpdated, now), powerShown(tile.isOn)),
+        SheetReading("Яркость", promoted(tile) ?: UNKNOWN, sheetAge(tile.brightnessLastUpdated, now), SheetAction.Level),
         tile.color?.let { colour ->
             SheetReading("Цвет", colorLine(tile) ?: UNKNOWN, sheetAge(colour.lastUpdated, now))
         },
@@ -216,12 +234,13 @@ internal fun sheet(
     room = tile.room,
     art = art(tile),
     readings = listOfNotNull(
-        SheetReading("Питание", power(tile.isOn), sheetAge(tile.lastUpdated, now)),
+        SheetReading("Питание", power(tile.isOn), sheetAge(tile.lastUpdated, now), powerShown(tile.isOn)),
         tile.brightnessBounds?.let {
             SheetReading(
                 "Яркость",
                 tile.brightnessPercent?.let { value -> "${value.toInt()} %" } ?: UNKNOWN,
                 sheetAge(tile.brightnessLastUpdated, now),
+                SheetAction.Level,
             )
         },
         tile.color?.let { color ->
@@ -256,11 +275,17 @@ internal fun sheet(
                 "Питание",
                 if (offline) "Нет связи" else power(tile.isOn),
                 sheetAge(tile.powerLastUpdated, now),
+                if (offline) null else powerShown(tile.isOn),
             ),
             if (offline) {
                 null
             } else {
-                SheetReading("Скорость", speedLabel(tile), sheetAge(tile.speedLastUpdated, now))
+                SheetReading(
+                    "Скорость",
+                    speedLabel(tile),
+                    sheetAge(tile.speedLastUpdated, now),
+                    SheetAction.Speed.takeIf { tile.speeds.isNotEmpty() },
+                )
             },
             SheetReading(
                 "Температура",

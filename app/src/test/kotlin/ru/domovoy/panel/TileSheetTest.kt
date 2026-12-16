@@ -219,6 +219,28 @@ class TileSheetTest {
     }
 
     @Test
+    fun `a sheet does not print what its own controls already show`() {
+        assertEquals(listOf("В комнате"), sheet(ac, now, error = null).printedReadings.map { it.label })
+        assertEquals(
+            listOf("Температура", "Влажность"),
+            sheet(recuperator, now, groupError = null).printedReadings.map { it.label },
+        )
+        assertTrue(sheet(curtain, now, error = null).printedReadings.isEmpty())
+    }
+
+    @Test
+    fun `a power state nobody reported is still written out`() {
+        val sheet = sheet(ac.copy(isOn = null), now, error = null)
+
+        assertEquals("Нет данных", sheet.printedReadings.single { it.label == "Питание" }.value)
+    }
+
+    @Test
+    fun `an offline recuperator still says it has no connection`() {
+        assertEquals("Нет связи", sheet(offline, now, groupError = null).printedReadings.first().value)
+    }
+
+    @Test
     fun `an offline recuperator claims neither its switch nor its speed`() {
         val sheet = sheet(offline, now, groupError = null)
 

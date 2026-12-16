@@ -262,8 +262,12 @@ internal fun sheet(tile: Device, now: Instant, error: String?, controlledLight: 
     val level = humidity?.bounds?.let { SheetLevel(humidity.value ?: it.min, it) }
     // Settings that have a control below are not repeated as readings above it.
     val controlled = humidifierModes(tile).keys + humidifierToggles(tile).keys + listOfNotNull("humidity".takeIf { level != null })
-    val deviceReadings = discoveredReadings(tile, controlled).map { SheetReading(it.label, it.value, sheetAge(it.reading, now)) }
-    val readings = listOfNotNull(light?.let { SheetReading("Свет гардероба", power(it.isOn), sheetAge(it.lastUpdated, now)) }) +
+    // The power button shows the device's own switch, or the paired light's when it drives one.
+    val ownPowerShown = canTogglePower(tile) && light == null && tile.onOff?.isOn != null
+    val deviceReadings = discoveredReadings(tile, controlled).map {
+        SheetReading(it.label, it.value, sheetAge(it.reading, now), SheetAction.Power.takeIf { _ -> ownPowerShown && it.label == "Питание" })
+    }
+    val readings = listOfNotNull(light?.let { SheetReading("Свет гардероба", power(it.isOn), sheetAge(it.lastUpdated, now), SheetAction.Power.takeIf { _ -> it.isOn != null }) }) +
         deviceReadings
     return TileSheet(
         id = tile.id,

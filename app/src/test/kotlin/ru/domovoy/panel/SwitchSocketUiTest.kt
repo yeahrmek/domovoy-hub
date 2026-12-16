@@ -87,7 +87,7 @@ class SwitchSocketUiTest {
         compose.onNodeWithText("—").assertDoesNotExist()
         compose.onAllNodes(hasText("Выключатель"), useUnmergedTree = true)[0].performClick()
         compose.onNodeWithText("Нижняя клавиша").assertExists()
-        compose.onNodeWithText("Готово").performClick()
+        compose.dismissSheet()
         compose.onNodeWithContentDescription("Питание: Утюг, Гардероб").assertIsOff().performClick()
         assertEquals(listOf("socket-iron"), commands)
         capture("cards-light")

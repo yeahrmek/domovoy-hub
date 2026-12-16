@@ -90,7 +90,7 @@ class HumidifierUiTest {
         capture("card-light")
         cardTextNode("Увлажнитель", useUnmergedTree = true).performTouchInput { click() }
         capture("details-light")
-        compose.onNodeWithText("Температура").assertExists()
+        compose.onNodeWithContentDescription("Температура").assertExists()
         compose.onNode(hasText("Средняя") and isSelected()).assertExists()
         compose.onNodeWithText("Турбо").performClick()
         assertEquals(Triple("humidifier", "fan_speed", "turbo"), modeCommands.last())
@@ -132,7 +132,7 @@ class HumidifierUiTest {
     }
 
     @Test
-    fun `details lead with a labelled power action and switch indicator and sound without repeating controls`() {
+    fun `details lead with an icon-only power action and switch indicator and sound without repeating controls`() {
         val power = mutableListOf<String>()
         val switches = mutableListOf<Triple<String, String, Boolean>>()
         val local = directDevice().copy(
@@ -141,7 +141,8 @@ class HumidifierUiTest {
         )
         render(device = local, onToggle = { power += it }, onSwitch = { id, instance, on -> switches += Triple(id, instance, on) })
         cardTextNode("Увлажнитель", useUnmergedTree = true).performTouchInput { click() }
-        compose.onNode(hasText("Включить") and hasContentDescription("Питание: Увлажнитель, Спальня") and !roomCard).assertIsOff().performClick()
+        compose.onNodeWithText("Включить").assertDoesNotExist()
+        compose.onNode(hasContentDescription("Питание: Увлажнитель, Спальня") and !roomCard).assertIsOff().performClick()
         assertEquals(listOf("humidifier"), power)
         compose.onNodeWithText("Интенсивность").assertExists()
         compose.onNodeWithText("Вентилятор").assertDoesNotExist()
