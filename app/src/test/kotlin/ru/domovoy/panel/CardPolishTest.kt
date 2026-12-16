@@ -40,17 +40,11 @@ class CardPolishTest {
     val compose = createComposeRule()
 
     @Test
-    fun `room light identifies brightness with an icon and retains its accessible control`() {
+    fun `compact light shows its brightness and details keep the accessible control`() {
         panel()
-        // Home shows the compact summary; the room card carries the inline control.
         compose.onNode(hasText("60%") and hasAnyAncestor(hasTestTag("section:Главная")), useUnmergedTree = true).assertExists()
-        compose.onNode(hasContentDescription("Настроить: Лента, Коридор") and hasAnyAncestor(hasTestTag("section:Коридор"))).performScrollTo()
-        val home = hasAnyAncestor(hasContentDescription("Настроить: Лента, Коридор")) and hasAnyAncestor(hasTestTag("section:Коридор"))
-        compose.onNode(hasTestTag("level-label-icon") and home, useUnmergedTree = true).assertIsDisplayed()
-        compose.onNode(hasContentDescription("Яркость") and home).assertIsDisplayed()
-        compose.onNode(hasText("Яркость") and home, useUnmergedTree = true).assertDoesNotExist()
-        compose.onNode(hasText("60%") and home, useUnmergedTree = true).assertIsDisplayed()
-        compose.onNode(hasText("1–100 %") and home, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNode(hasContentDescription("Настроить: Лента, Коридор") and hasAnyAncestor(hasTestTag("section:Коридор"))).performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Яркость").assertIsDisplayed()
     }
 
     @Test
@@ -65,9 +59,10 @@ class CardPolishTest {
 
     @Test
     @Config(qualifiers = "w375dp-h851dp-port-340dpi")
-    fun `room controls keep usable width with large system text`() {
+    fun `detail controls keep usable width with large system text`() {
         panel(room = "Спальня", fontScale = 1.5f)
-        val slider = compose.onNode(hasContentDescription("Яркость") and hasAnyAncestor(hasTestTag("section:Спальня"))).getUnclippedBoundsInRoot()
+        compose.onNode(hasContentDescription("Настроить: Лента, Спальня") and hasAnyAncestor(hasTestTag("section:Спальня"))).performScrollTo().performClick()
+        val slider = compose.onNodeWithContentDescription("Яркость").getUnclippedBoundsInRoot()
         assertTrue((slider.right - slider.left) >= 180.dp, "A room slider needs usable width: ${(slider.right - slider.left)}")
         assertTrue((slider.bottom - slider.top).value.roundToInt() >= 64, "Slider target: $slider")
         compose.onRoot().captureRoboImage("src/test/screenshots/panel-room-narrow.png")

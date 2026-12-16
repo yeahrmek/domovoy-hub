@@ -80,9 +80,11 @@ internal fun TileCard(
     level: @Composable () -> Unit = {},
     /** Called only when [TileAnatomy.action] supplies a secondary button. */
     onAction: () -> Unit = {},
+    /** Extra lines under the status, such as the app's notifications. */
+    content: @Composable () -> Unit = {},
 ) {
     if (LocalCompactPanelCard.current) {
-        CompactDeviceCard(anatomy, paint, onClick, modifier, pending, showRoom = showRoom, toggle = toggle)
+        CompactDeviceCard(anatomy, paint, onClick, modifier, pending, showRoom = showRoom, toggle = toggle, content = content)
         return
     }
     val shape = RoundedCornerShape(TILE_CORNER)
@@ -98,11 +100,11 @@ internal fun TileCard(
     val border = groupFailureBorder(paint) ?: BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     if (onClick == null) {
         Card(modifier = outer, shape = shape, colors = colors, border = border) {
-            TileBody(anatomy, paint, showRoom, pending, hasLevel, format, toggle, level, onAction)
+            TileBody(anatomy, paint, showRoom, pending, hasLevel, format, toggle, level, onAction, content)
         }
     } else {
         Card(onClick = onClick, modifier = outer, shape = shape, colors = colors, border = border) {
-            TileBody(anatomy, paint, showRoom, pending, hasLevel, format, toggle, level, onAction)
+            TileBody(anatomy, paint, showRoom, pending, hasLevel, format, toggle, level, onAction, content)
         }
     }
 }
@@ -119,6 +121,7 @@ private fun TileBody(
     toggle: @Composable () -> Unit,
     level: @Composable () -> Unit,
     onAction: () -> Unit,
+    content: @Composable () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(TILE_CONTENT_PADDING), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -159,6 +162,7 @@ private fun TileBody(
         } else {
             anatomy.detail?.let { StatusText(cardText(it)) }
         }
+        content()
     }
 }
 

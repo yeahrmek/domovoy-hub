@@ -2,6 +2,9 @@ package ru.domovoy.panel
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import ru.domovoy.integrations.xiaomi.MI_HOME_PACKAGE
+import ru.domovoy.integrations.xiaomi.MiHomeNotification
+import ru.domovoy.integrations.xiaomi.MiHomeNotificationStatus
 
 /**
  * One tile that only opens somebody else's app: its name, and one line saying either that it opens
@@ -23,6 +26,9 @@ fun LauncherTile(
     showRoom: Boolean = false,
     onOpen: (String) -> Unit = {},
     error: String? = null,
+    /** Mi Home's active notifications; only its own card shows them. */
+    messages: List<MiHomeNotification> = emptyList(),
+    notificationStatus: MiHomeNotificationStatus = MiHomeNotificationStatus.Connected,
 ) {
     // Nothing is read here, so there is no on/off to be in a mood about: the tile sits on the
     // unread step of the ramp unless it cannot do its single job, and a missing app is the only bad
@@ -35,5 +41,10 @@ fun LauncherTile(
         format = TileFormat.Launcher,
         showRoom = showRoom,
         onClick = if (tile.openable) ({ onOpen(tile.packageName) }) else null,
+        content = {
+            if (tile.packageName == MI_HOME_PACKAGE) {
+                MiHomeMessages(messages, notificationStatus, onOpenApp = if (tile.openable) ({ onOpen(tile.packageName) }) else null)
+            }
+        },
     )
 }

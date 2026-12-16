@@ -5,6 +5,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -21,6 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import ru.domovoy.integrations.xiaomi.MI_HOME_PACKAGE
 import ru.domovoy.integrations.xiaomi.MiHomeNotification
 import ru.domovoy.integrations.xiaomi.MiHomeNotificationStatus
 import ru.domovoy.panelDarkScheme
@@ -51,8 +55,8 @@ class MiHomeMessagesTest {
                 }
             }
         }
-        compose.onNodeWithText("Mi Home · 1 сообщение").performClick()
-        compose.onNodeWithText("Проверьте бак для грязной воды и установите его обратно на станцию").assertExists()
+        compose.onNodeWithText("1 сообщение").performClick()
+        compose.onNode(hasText("Проверьте бак для грязной воды и установите его обратно на станцию") and inSheet).assertExists()
         compose.onRoot().captureRoboImage("build/outputs/mihome/notification-${if (dark) "dark" else "light"}.png", roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record))
     }
 
@@ -69,11 +73,29 @@ class MiHomeMessagesTest {
                 )
             }
         }
-        compose.onNodeWithText("Mi Home · 2 сообщения").performClick()
-        compose.onNodeWithText("Проверьте бак для грязной воды").assertExists()
-        compose.onNodeWithText("Увлажнитель").assertExists()
-        compose.onNodeWithText("Закончилась вода").assertExists()
+        compose.onNodeWithText("2 сообщения").performClick()
+        compose.onNode(hasText("Уведомления Mi Home") and inSheet).assertExists()
+        compose.onNode(hasText("Проверьте бак для грязной воды") and inSheet).assertExists()
+        compose.onNode(hasText("Увлажнитель") and inSheet).assertExists()
+        compose.onNode(hasText("Закончилась вода") and inSheet).assertExists()
     }
+
+    @Test
+    fun `the Mi Home card carries its messages and other launchers do not`() {
+        val message = MiHomeNotification("new", "Робот-пылесос", "Проверьте бак для грязной воды", 2000)
+        compose.setContent {
+            MaterialTheme(colorScheme = panelLightScheme, typography = panelTypography) {
+                androidx.compose.foundation.layout.Column {
+                    LauncherTile(LauncherTileState(MI_HOME_PACKAGE, "Пылесос", "Коридор", true), messages = listOf(message), notificationStatus = MiHomeNotificationStatus.Connected)
+                    LauncherTile(LauncherTileState("example.other", "Другое", "Коридор", true), messages = listOf(message), notificationStatus = MiHomeNotificationStatus.Connected)
+                }
+            }
+        }
+        compose.onNodeWithText("1 сообщение").assertExists()
+        compose.onNodeWithText("Проверьте бак для грязной воды").assertExists()
+    }
+
+    private val inSheet = hasAnyAncestor(hasTestTag("mihome-sheet"))
 
     @Test
     fun `an empty connected listener does not claim that the vacuum is fine`() {

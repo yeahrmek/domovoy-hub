@@ -79,26 +79,14 @@ class HomeNavigationTest {
     }
 
     @Test
-    fun `compact home card opens complete controls and the room card has a horizontal temperature slider`() {
+    fun `compact cards open complete controls with a horizontal temperature slider`() {
         compose.setContent { Panel() }
-        compose.onNodeWithText("Комнаты").performClick()
-        compose.onNodeWithContentDescription("Перейти: Зал").performClick()
-        val room = hasAnyAncestor(hasTestTag("section:Зал"))
-        val roomTile = compose.onNode(hasContentDescription("Настроить: Кондиционер, Зал") and room).performScrollTo()
-        val bounds = roomTile.getUnclippedBoundsInRoot()
-        val slider = compose.onNode(hasContentDescription("Температура") and hasAnyAncestor(hasContentDescription("Настроить: Кондиционер, Зал")) and room).assertIsDisplayed().getUnclippedBoundsInRoot()
-        assertTrue(slider.right - slider.left > (slider.bottom - slider.top) * 2, "Horizontal slider: $slider")
-        assertTrue(bounds.bottom - bounds.top < 300.dp, "Room card: $bounds")
-        assertTrue(bounds.right - bounds.left < 400.dp)
-        compose.onNodeWithContentDescription("Увеличить температуру").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Уменьшить температуру").assertDoesNotExist()
-        // Home keeps only the summary; a tap opens the full controls.
-        compose.onNodeWithContentDescription("Дом").performClick()
         val home = hasAnyAncestor(hasTestTag("section:Главная"))
         compose.onNode(hasContentDescription("Температура") and home).assertDoesNotExist()
         val tile = compose.onNode(hasText("Кондиционер") and hasText("Зал") and hasClickAction() and home).performScrollTo()
         tile.performTouchInput { click(Offset(32.dp.toPx(), 32.dp.toPx())) }
-        compose.onNodeWithText("Температура").assertIsDisplayed()
+        val slider = compose.onNodeWithContentDescription("Температура").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(slider.right - slider.left > (slider.bottom - slider.top) * 2, "Horizontal slider: $slider")
         compose.onNodeWithContentDescription("Увеличить").assertIsDisplayed()
     }
 

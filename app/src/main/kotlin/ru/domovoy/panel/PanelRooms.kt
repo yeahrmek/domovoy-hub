@@ -50,11 +50,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import ru.domovoy.R
 import ru.domovoy.core.Device
+import ru.domovoy.integrations.xiaomi.MiHomeNotification
+import ru.domovoy.integrations.xiaomi.MiHomeNotificationStatus
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -104,7 +105,9 @@ fun PanelRooms(
     launcherErrors: Map<String, String> = emptyMap(),
     onPanelAccess: (() -> Unit)? = null,
     accessMessage: String? = null,
-    notificationContent: @Composable () -> Unit = {},
+    /** Mi Home's active notifications, shown inside its launcher card. */
+    miHomeMessages: List<MiHomeNotification> = emptyList(),
+    miHomeStatus: MiHomeNotificationStatus = MiHomeNotificationStatus.Connected,
     deviceRefresh: DeviceRefreshState = DeviceRefreshState(),
     onRefreshDevices: (() -> Unit)? = null,
     cardPreferences: CardPreferences = CardPreferences(),
@@ -256,8 +259,6 @@ fun PanelRooms(
             (listOfNotNull(intercom) + quickApps).firstNotNullOfOrNull { launcherErrors[it.packageName] }?.let { reason ->
                 Text(reason, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite })
             }
-            // Full-span rows preserve the hoisted scroll state.
-            notificationContent()
             LazyVerticalGrid(
                 columns = GridCells.Fixed(COLUMNS),
                 state = scroll,
@@ -623,7 +624,7 @@ fun PanelRooms(
                         }.forEach { tile ->
                             add(
                                 PanelTile("$room/launcher:${tile.packageName}", TileFormat.Launcher, label = "${tile.name}, ${tile.room.orEmpty()}") { modifier ->
-                                    LauncherTile(tile, modifier = modifier, showRoom = showRoom, onOpen = onOpenApp, error = launcherErrors[tile.packageName])
+                                    LauncherTile(tile, modifier = modifier, showRoom = showRoom, onOpen = onOpenApp, error = launcherErrors[tile.packageName], messages = miHomeMessages, notificationStatus = miHomeStatus)
                                 },
                             )
                         }
@@ -773,24 +774,9 @@ private fun LazyGridScope.homeTiles(
                 }
             },
         ) {
-            // Home is a dense grid of compact summaries; rooms keep their controls in narrower cards.
-            val compactSection = prefix == "Главная"
+            // Home and rooms are the same dense grid of compact summaries; details hold the controls.
             val effectiveWidth = maxWidth / LocalDensity.current.fontScale
-            val columns = if (compactSection) {
-                (effectiveWidth / COMPACT_CARD_WIDTH).toInt().coerceIn(1, 5)
-            } else {
-                if (effectiveWidth >= 600.dp) 3 else 1
-            }
-            val baseType = MaterialTheme.typography
-            val cardType = if (compactSection) {
-                baseType
-            } else {
-                baseType.copy(
-                    titleMedium = baseType.titleMedium.copy(fontSize = 16.sp, lineHeight = 20.sp),
-                    bodyMedium = baseType.bodyMedium.copy(fontSize = 14.sp, lineHeight = 18.sp),
-                    headlineSmall = baseType.headlineSmall.copy(fontSize = 20.sp, lineHeight = 26.sp),
-                )
-            }
+            val columns = (effectiveWidth / COMPACT_CARD_WIDTH).toInt().coerceIn(1, 5)
             Layout(
                 modifier = Modifier.fillMaxWidth().onGloballyPositioned {
                     val origin = it.localToRoot(Offset.Zero)
@@ -828,12 +814,10 @@ private fun LazyGridScope.homeTiles(
                                     onDragPosition(position)
                                 },
                             ) { actions ->
-                                MaterialTheme(typography = cardType) {
-                                    CompositionLocalProvider(LocalCompactPanelCard provides (compactSection && !tile.spansRow)) {
-                                        tile.content(Modifier.fillMaxWidth().then(actions))
-                                    }
-                                    tile.children.forEach { child -> key(child.key) { child.content(Modifier.fillMaxWidth()) } }
+                                CompositionLocalProvider(LocalCompactPanelCard provides !tile.spansRow) {
+                                    tile.content(Modifier.fillMaxWidth().then(actions))
                                 }
+                                tile.children.forEach { child -> key(child.key) { child.content(Modifier.fillMaxWidth()) } }
                             }
                         }
                     }
@@ -860,9 +844,9 @@ private fun LazyGridScope.homeTiles(
                         lane = 0
                     } else {
                         val column = lane++ % columns
-                        // Compact cards sit in aligned rows; room cards pack into columns.
-                        if (compactSection && column == 0) compactRowTop = heights.max()
-                        val top = if (compactSection) compactRowTop else heights[column]
+                        // Compact cards sit in aligned rows.
+                        if (column == 0) compactRowTop = heights.max()
+                        val top = compactRowTop
                         positions[id] = IntOffset(column * columnWidth, top)
                         heights[column] = top + card.height
                     }
