@@ -67,6 +67,7 @@ import ru.domovoy.kiosk.PanelKiosk
 import ru.domovoy.kiosk.lockTaskChanges
 import ru.domovoy.panel.AdaptivePolling
 import ru.domovoy.panel.CardPreferencesStore
+import ru.domovoy.panel.HumidifierLogStore
 import ru.domovoy.panel.PanelRooms
 import ru.domovoy.panel.QuickAppPicker
 import ru.domovoy.panel.QuickAppStore
@@ -307,7 +308,9 @@ private fun Panel(
             )
         }
     val xiaomi = remember(secrets) { XiaomiLanClient(configuration = secrets.xiaomi) }
-    val poll = remember(client, xiaomi) { YandexPoll(client, xiaomi) }
+    val poll = remember(client, xiaomi) {
+        YandexPoll(client, xiaomi, humidifierLog = HumidifierLogStore(context.getSharedPreferences("panel-humidifiers", Context.MODE_PRIVATE)))
+    }
     val xiaomiPolling = remember(poll) {
         AdaptivePolling(activeInterval = 15.seconds, idleInterval = 1.minutes, nightInterval = 5.minutes) {
             poll.discovered.refreshLocal()

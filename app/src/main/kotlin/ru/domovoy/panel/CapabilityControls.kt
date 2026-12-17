@@ -279,7 +279,7 @@ private fun FillingRow(
 }
 
 @Composable
-private fun ControlSection(
+internal fun ControlSection(
     title: String,
     content: @Composable () -> Unit,
 ) {

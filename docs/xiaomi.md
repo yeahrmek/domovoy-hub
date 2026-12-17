@@ -1,5 +1,41 @@
 # Xiaomi (Mi Home / Xiaomi Home)
 
+## Humidifier settings change log, 2026-12-17
+
+The household reported that target humidity, sound and indicator "reset from time to time",
+including with the power left on. The panel writes these only on a tap, and Yandex exposes none of
+them for these units, so the cause lies outside the panel's commands. It is not yet known.
+
+**Uptime is readable.** `miIO.info` on both jsq5 units (firmware 2.1.3) returns `life`, the seconds
+since boot. On 2026-12-16 both reported the same boot second, 2026-12-15 19:22:25. The tablet lost
+Wi-Fi at 19:22:11 and reconnected at 19:23:24. The tablet's Wi-Fi history shows similar outages of
+one minute or more on 21 Nov, 25 Nov (35 min), 1 Dec, 8 Dec and 15 Dec. Its battery history had
+been reset, so whether these were power cuts or router restarts is unknown. Shorter Wi-Fi drops,
+for example three on 16 Dec, did not restart the units.
+
+**Observed without a restart.** A read-only monitor ran from a Mac through the tablet from
+2026-12-16 19:14 to 2026-12-17 13:38, with a gap from 20:21 to 23:07. It saw sound and indicator
+switched off together at 02:34 with no restart; the household confirmed that was them. It also saw
+power, an empty tank (`fault` 1), a removed tank (`fault` 2) and a refill. None of these changed
+target, sound or indicator, and no unexplained change was seen.
+
+**What the panel now does.** Each successful direct read also sends `miIO.info`. Target, sound and
+indicator are compared with the previous read, and any difference is logged per unit. An entry
+records the window between the two reads and whether the change came from a panel command. It also
+records whether `life` went down, meaning the unit restarted; this is unknown if either read lacked
+uptime. A restart with no setting change is logged too. The log keeps 30 entries per unit in its
+own private preferences file, `panel-humidifiers`, and survives panel restarts, so a change made
+while the panel was down is logged against the last read before it. Details show the latest five
+under **Изменения настроек**, with the date the log started. Power and intensity are everyday use
+and are not logged. A failed uptime read never fails the humidifier read. Nothing is restored
+automatically yet: the next unexplained entry should show whether a restart or an outside write is
+responsible.
+
+Verified on the wall tablet: the installed build listed the Yandex devices and showed
+«Изменений не было» for «Спальня». Indicator on → off from the panel produced two
+**С панели** entries with fresh reads, and the unit was left with the indicator off as found. All
+829 JVM unit tests, `ktlintCheck`, Android `lint` and `assembleDebug` passed.
+
 ## Direct vacuum launch and Mi Home notifications, 2026-11-08
 
 The vacuum tile opens the configured vacuum directly. The Mi Home button in **Защита** still

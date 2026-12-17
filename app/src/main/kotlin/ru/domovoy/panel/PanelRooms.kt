@@ -934,6 +934,7 @@ private fun OpenSheet(
                     if (local) xiaomiInterval else yandexInterval,
                 ),
                 controlledLight,
+                discovered.settingsLogs[id],
             ),
             onDismiss = dismiss,
             onToggle = { if (controlledLight != null) onToggleBulb(controlledLight.id) else onToggleDiscovered(id) },
