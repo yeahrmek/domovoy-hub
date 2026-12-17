@@ -414,6 +414,7 @@ fun PanelRooms(
                                         modifier = modifier,
                                         onOpen = { openSheet.value = tile.id },
                                         horizontalValue = true,
+                                        inlineControls = true,
                                         controls = {
                                             tile.bounds?.let { bounds ->
                                                 val slider: @Composable (Modifier) -> Unit = { sliderModifier ->

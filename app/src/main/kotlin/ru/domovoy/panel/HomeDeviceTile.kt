@@ -53,6 +53,8 @@ internal fun HomeDeviceTile(
     openLabel: String = "Настроить",
     valueColor: Color = MaterialTheme.colorScheme.onSurface,
     horizontalValue: Boolean = false,
+    /** On a card wide enough for the inline value, [controls] also move up into the icon row. */
+    inlineControls: Boolean = false,
     showValue: Boolean = true,
     expanded: Boolean? = null,
     toggle: @Composable () -> Unit = {},
@@ -98,12 +100,13 @@ internal fun HomeDeviceTile(
         BoxWithConstraints(Modifier.padding(16.dp)) {
             val effectiveWidth = maxWidth / LocalDensity.current.fontScale
             val inlineValue = horizontalValue && effectiveWidth >= 500.dp
+            val controlsInHeader = inlineControls && inlineValue
             val heading: @Composable () -> Unit = {
                 // Name and room get their own line so narrow room cards never break a word.
                 Column(Modifier.fillMaxWidth().then(if (headerOpensOnly) openAction else Modifier)) {
                     Row(Modifier.fillMaxWidth().heightIn(min = MIN_TOUCH), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TileArt(anatomy.art, if (failing || pending) TileMood.Unknown else paint.mood, Modifier.testTag("device-art"))
-                        Spacer(Modifier.weight(1f))
+                        if (controlsInHeader) Box(Modifier.weight(1f)) { controls() } else Spacer(Modifier.weight(1f))
                         toggle()
                         if (inlineValue && showValue) PromotedValue(anatomy.promoted, color = valueColor)
                         if (expanded != null && (!showValue || anatomy.promoted == null || inlineValue)) {
@@ -126,7 +129,7 @@ internal fun HomeDeviceTile(
                         }
                     }
                 }
-                controls()
+                if (!controlsInHeader) controls()
                 val message = if (pending) {
                     "Ждём подтверждения…"
                 } else if (failing) {

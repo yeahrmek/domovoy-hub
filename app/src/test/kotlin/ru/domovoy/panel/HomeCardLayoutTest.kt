@@ -88,6 +88,31 @@ class HomeCardLayoutTest {
     }
 
     @Test
+    fun `a wide curtain puts its slider in the icon row`() {
+        compose.setContent {
+            MaterialTheme(colorScheme = panelLightScheme, typography = panelTypography) {
+                Surface {
+                    PanelRooms(
+                        acs = AcPanelState(lastPolledAt = Flat.NOW),
+                        curtains = Flat.curtains,
+                        strips = LightStripPanelState(lastPolledAt = Flat.NOW),
+                        recuperators = RecuperatorPanelState(lastPolledAt = Flat.NOW),
+                        bulbs = BulbPanelState(lastPolledAt = Flat.NOW),
+                        launchers = emptyList(), now = Flat.NOW,
+                        yandexInterval = Flat.YANDEX_INTERVAL, tuyaInterval = Flat.TUYA_INTERVAL,
+                    )
+                }
+            }
+        }
+        val card = hasContentDescription("Настроить: Штора, Зал") and hasAnyAncestor(hasTestTag("section:Главная"))
+        val art = compose.onNode(hasTestTag("device-art") and hasAnyAncestor(card), useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val slider = compose.onNode(hasContentDescription("Открытие") and hasAnyAncestor(card)).getUnclippedBoundsInRoot()
+        val sliderMiddle = (slider.top + slider.bottom) / 2
+        assertTrue(sliderMiddle > art.top && sliderMiddle < art.bottom, "The slider must share the row with the curtain icon")
+        assertTrue(slider.right - slider.left >= 180.dp)
+    }
+
+    @Test
     fun `large text leaves a gap between the range label and bounds`() {
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.3f)) {
