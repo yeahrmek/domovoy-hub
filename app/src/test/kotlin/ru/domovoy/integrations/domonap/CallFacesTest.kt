@@ -1,0 +1,121 @@
+package ru.domovoy.integrations.domonap
+
+import kotlinx.serialization.json.Json
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
+import java.time.Duration
+import java.time.Instant
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class CallFacesTest {
+    private val start = Instant.parse("2026-12-17T18:00:00Z")
+
+    private fun face(
+        name: String?,
+        score: Float,
+        widthPx: Int = 120,
+    ) = FrameFace(match = name?.let { FaceMatch(it, score) }, widthPx = widthPx)
+
+    @Test
+    fun `a family member matching in three frames is who the rule would open for`() {
+        val call = CallFaces(start)
+        repeat(3) { call.addFrame(listOf(face("Mum", 0.62f))) }
+
+        val record = call.finish(start.plusSeconds(20), status = "ok")
+
+        assertEquals("Mum", record.wouldOpenFor)
+        assertEquals(3, record.framesAboveThreshold["Mum"])
+        assertEquals(0.62f, record.bestScores["Mum"])
+    }
+
+    @Test
+    fun `two matching frames are not enough`() {
+        val call = CallFaces(start)
+        repeat(2) { call.addFrame(listOf(face("Mum", 0.9f))) }
+        call.addFrame(emptyList())
+
+        assertNull(call.finish(start, status = "ok").wouldOpenFor)
+    }
+
+    @Test
+    fun `a stranger who resembles a family member stays below the threshold`() {
+        val call = CallFaces(start)
+        repeat(10) { call.addFrame(listOf(face("Dad", 0.31f))) }
+
+        val record = call.finish(start, status = "ok")
+
+        assertNull(record.wouldOpenFor)
+        assertEquals(0.31f, record.bestScores["Dad"])
+        assertEquals(0, record.framesAboveThreshold["Dad"] ?: 0)
+    }
+
+    @Test
+    fun `a second face at the door blocks the rule`() {
+        val call = CallFaces(start)
+        repeat(3) { call.addFrame(listOf(face("Mum", 0.7f))) }
+        call.addFrame(listOf(face("Mum", 0.7f), face(null, 0f, widthPx = 60)))
+
+        val record = call.finish(start, status = "ok")
+
+        assertEquals(2, record.maxFacesInFrame)
+        assertNull(record.wouldOpenFor)
+    }
+
+    @Test
+    fun `the record says how much of the call actually showed a face`() {
+        val call = CallFaces(start)
+        call.addFrame(emptyList())
+        call.addFrame(listOf(face(null, 0f, widthPx = 48)))
+        call.addFrame(listOf(face(null, 0f, widthPx = 95)))
+        call.addFailure("secure window")
+        call.addFailure("secure window")
+
+        val record = call.finish(start.plusSeconds(31), status = "gallery empty")
+
+        assertEquals(3, record.frames)
+        assertEquals(2, record.framesWithFace)
+        assertEquals(95, record.largestFacePx)
+        assertEquals(mapOf("secure window" to 2), record.captureFailures)
+        assertEquals("2026-12-17T18:00:31Z", record.endedAt)
+        assertEquals("gallery empty", record.status)
+    }
+
+    @Test
+    fun `each call is appended to the log as one JSON line`(
+        @TempDir dir: File,
+    ) {
+        val log = FaceLog(dir) { start }
+        log.append(CallFaces(start).finish(start, status = "ok"))
+        log.append(CallFaces(start).finish(start, status = "models missing"))
+
+        val lines = File(dir, "calls.jsonl").readLines()
+
+        assertEquals(2, lines.size)
+        assertEquals("models missing", Json.decodeFromString<CallFaceRecord>(lines[1]).status)
+    }
+
+    @Test
+    fun `crops and log lines older than thirty days are deleted`(
+        @TempDir dir: File,
+    ) {
+        val now = start
+        val old = now.minus(Duration.ofDays(31))
+        val log = FaceLog(dir) { now }
+        val oldCrops = log.cropsDir(old).apply { mkdirs() }
+        File(oldCrops, "0-0.jpg").writeText("x")
+        val freshCrops = log.cropsDir(now.minus(Duration.ofDays(2))).apply { mkdirs() }
+        log.append(CallFaces(old).finish(old, status = "old"))
+        log.append(CallFaces(now).finish(now, status = "fresh"))
+
+        log.purge()
+
+        assertFalse(oldCrops.exists())
+        assertTrue(freshCrops.exists())
+        val statuses = File(dir, "calls.jsonl").readLines().map { Json.decodeFromString<CallFaceRecord>(it).status }
+        assertEquals(listOf("fresh"), statuses)
+    }
+}
