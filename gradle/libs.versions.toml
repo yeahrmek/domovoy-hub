@@ -10,6 +10,8 @@ androidxSecurity = "1.1.0"
 composeBom = "2026.08.00"
 coroutines = "1.11.0"
 okhttp = "5.4.0"
+# On-device face recognition for the log-only Domonap recogniser; models are side-loaded.
+onnxruntime = "1.32.0"
 serialization = "1.11.0"
 
 junit = "6.1.3"
@@ -38,6 +40,7 @@ kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-t
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
+onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
 # Serve recorded responses over loopback and assert real HTTP requests.
 okhttp-mockwebserver = { module = "com.squareup.okhttp3:mockwebserver3", version.ref = "okhttp" }
 

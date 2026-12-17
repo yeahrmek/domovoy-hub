@@ -56,6 +56,9 @@ android {
         versionCode = 1
         versionName = "0.1.0"
 
+        // The wall tablet and the local emulator are both arm64; ONNX Runtime ships ~40 MB per ABI.
+        ndk { abiFilters += "arm64-v8a" }
+
         buildConfigField("String", "YANDEX_HOUSEHOLD_ID", "\"${localProperty("yandex.household.id")}\"")
         buildConfigField("String", "YANDEX_OAUTH_TOKEN", "\"${localProperty("yandex.oauth.token")}\"")
         buildConfigField("String", "XIAOMI_VACUUM_DEVICE_ID", javaStringLiteral(localProperty("xiaomi.vacuum.device.id")))
@@ -120,6 +123,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
+    implementation(libs.onnxruntime.android)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

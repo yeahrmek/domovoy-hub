@@ -4,5 +4,8 @@
     <string name="device_power">Питание: %1$s</string>
     <!-- Shown in Settings → Notification access, next to the toggle the user grants. -->
     <string name="domonap_listener_label">Уведомления Домонапа и Mi Home</string>
+    <!-- Shown in Settings → Accessibility, where the user enables the log-only face recogniser. -->
+    <string name="domonap_face_service_label">Лица у домофона (только журнал)</string>
+    <string name="domonap_face_service_description">Во время звонка Домонапа раз в секунду снимает экран и сравнивает лица с фотографиями семьи. Результат пишется в журнал на планшете и хранится 30 дней. Дверь не открывает.</string>
     <string name="panel_device_admin_label">Защита панели Domovoy Hub</string>
 </resources>

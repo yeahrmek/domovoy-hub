@@ -7,6 +7,71 @@ the guesses further down wherever they disagree. **No Domonap endpoint has been 
 below about the *backend* comes from a third-party Home Assistant integration, not from Domonap. Do
 not invent endpoints on top of it.
 
+## Face recognition (2026-12-17)
+
+### Domonap's own Face ID
+
+Domonap already opens the **entrance door** by face. Settings on the tablet shows
+`Аватары для входа`. The installed APK (9852) carries `feature_avatar` screens and three endpoints by
+name: `client-api/Face/CreateFace`, `client-api/Face/GetFaces` and `client-api/Face/DeleteFace`.
+It has no bundled face model, so matching happens on the intercom or Domonap's servers; which one is
+unknown. The public FAQ on domonap.ru describes these steps:
+- upload one clear photo per person: contrasting background, good light, no glasses or hat;
+- relatives without a smartphone can be added to the resident's profile.
+
+It does not mention liveness or photo-attack protection. One Google Play review reports it working
+"every other time". The panel calls none of these endpoints.
+
+### Log-only recogniser on the panel
+
+`DomonapFaceService` is an accessibility service that **only logs**. While `domonapCalls` reports a
+call, it takes one screenshot a second, up to 30 per call, through
+`AccessibilityService.takeScreenshot`. Each frame goes through two InsightFace `buffalo_l` models:
+- `det_10g.onnx`, the SCRFD-10G detector, on a 640-pixel letterbox;
+- `w600k_r50.onnx`, ArcFace R50 trained on WebFace600K, on a five-point aligned 112x112 crop.
+
+Each face's cosine similarity to the enrolled family photos goes into one record per call. It never
+opens the door, draws nothing, and does not answer or end the call. ONNX Runtime runs with two
+threads on one background-priority thread, and models are loaded per call, then closed.
+
+**Not verified on the tablet yet:**
+- that screenshots show Domonap's live video rather than black;
+- detector and embedding output on real frames;
+- that recognition does not degrade call video or audio.
+
+Unit tests cover matching, alignment, SCRFD decoding, the per-call record and retention.
+
+The InsightFace weights are **non-commercial research only**. They are never committed and are
+side-loaded to the tablet. Files live in the app's external files dir so adb works on release builds:
+
+```
+/sdcard/Android/data/ru.domovoy/files/faces/
+  models/det_10g.onnx, models/w600k_r50.onnx   from InsightFace buffalo_l.zip (v0.7 release)
+  family/<name>/*.jpg|png                      reference photos, or 112x112 crops picked from crops/
+  gallery.json                                 per person: photos, usable, least similar photo pair
+  calls.jsonl                                  one CallFaceRecord per call
+  crops/<call start ms>/<frame>-<face>[-<name>-<score>].jpg
+```
+
+Setup: push the two models and family photos with `adb push`, then enable "Лица у домофона (только
+журнал)" in Settings → Accessibility. `calls.jsonl` and `crops/` are deleted after 30 days. Crops
+include strangers' faces, so treat the folder as private.
+
+Record status values:
+- `ok`;
+- `models missing` or `models failed: <exception>`;
+- `gallery empty`, which still saves crops for enrolment.
+
+`captureFailures` counts screenshot errors, using `AccessibilityService.ERROR_TAKE_SCREENSHOT_*`
+codes, and analysis errors.
+
+`wouldOpenFor` names the person the rule **would** pick, as a measurement; nothing acts on it:
+- one family member scores at least `MATCH_THRESHOLD` (0.5) in `MATCHING_FRAMES` (3) frames;
+- no frame shows a second face.
+
+Retune both from real calls. The rule is not safe to arm as it stands. A single RGB intercom camera
+cannot rule out a printed photo or a phone screen, and the door is the shared entrance.
+
 ## Tablet update and silent ringtone diagnosis (2026-11-08)
 
 After a physical call showed notification buttons without sound or video, the installed base APK

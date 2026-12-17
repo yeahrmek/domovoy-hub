@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Screenshots only; no window content, gestures or key events. The service ignores events, the
+     filter only keeps them to Domonap. canTakeScreenshot needs Android 11; the tablet runs 13. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:canTakeScreenshot="true"
+    android:description="@string/domonap_face_service_description"
+    android:notificationTimeout="1000"
+    android:packageNames="com.domonap.app" />
