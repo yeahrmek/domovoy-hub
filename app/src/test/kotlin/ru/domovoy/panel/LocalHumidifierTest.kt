@@ -12,6 +12,7 @@ import okhttp3.OkHttpClient
 import org.junit.jupiter.api.Test
 import ru.domovoy.core.Device
 import ru.domovoy.core.DeviceKind
+import ru.domovoy.core.FakeSharedPreferences
 import ru.domovoy.core.Mode
 import ru.domovoy.core.Reading
 import ru.domovoy.integrations.xiaomi.XiaomiLanClient
@@ -252,9 +253,114 @@ class LocalHumidifierTest {
         assertEquals(55.0, devices.state.value.tiles.single().ranges.getValue("humidity").value)
     }
 
+    @Test
+    fun `a setting changed outside the panel is logged with the window it happened in`() = runTest {
+        var clock = at
+        val hardware = Hardware()
+        val devices = panel(mapOf(first to hardware)) { clock }
+        devices.refreshLocal()
+        hardware.sound = false
+        hardware.life = 3_900
+        clock = at.plusSeconds(300)
+
+        devices.refreshLocal()
+
+        val log = devices.state.value.settingsLogs.getValue(first.id)
+        val entry = log.entries.single()
+        assertEquals(listOf(SettingChange("sound", "true", "false")), entry.changes)
+        assertEquals(at.toEpochMilli(), entry.previousReadAtMillis)
+        assertEquals(clock.toEpochMilli(), entry.seenAtMillis)
+        assertEquals(false, entry.restarted)
+        assertFalse(entry.fromPanel)
+        assertEquals(at.toEpochMilli(), log.sinceMillis)
+    }
+
+    @Test
+    fun `a restart is told apart by the unit's uptime going down`() = runTest {
+        var clock = at
+        val hardware = Hardware(life = 86_400)
+        val devices = panel(mapOf(first to hardware)) { clock }
+        devices.refreshLocal()
+        hardware.life = 40
+        hardware.target = 45
+        hardware.indicator = false
+        clock = at.plusSeconds(60)
+        devices.refreshLocal()
+        hardware.life = 10
+        clock = at.plusSeconds(120)
+
+        devices.refreshLocal()
+
+        val (restartOnly, reset) = devices.state.value.settingsLogs.getValue(first.id).entries
+        assertEquals(listOf(SettingChange("target", "55", "45"), SettingChange("indicator", "true", "false")), reset.changes)
+        assertEquals(true, reset.restarted)
+        assertTrue(restartOnly.changes.isEmpty())
+        assertEquals(true, restartOnly.restarted)
+    }
+
+    @Test
+    fun `unchanged settings add nothing and an unknown uptime never claims a restart`() = runTest {
+        var clock = at
+        val hardware = Hardware(life = null)
+        val devices = panel(mapOf(first to hardware)) { clock }
+        devices.refreshLocal()
+        clock = at.plusSeconds(60)
+        devices.refreshLocal()
+        assertTrue(devices.state.value.settingsLogs.getValue(first.id).entries.isEmpty())
+        hardware.target = 60
+        clock = at.plusSeconds(120)
+
+        devices.refreshLocal()
+
+        val entry = devices.state.value.settingsLogs.getValue(first.id).entries.single()
+        assertEquals(null, entry.restarted)
+        assertTrue(devices.state.value.readErrors.isEmpty())
+    }
+
+    @Test
+    fun `changes confirmed after a panel command are marked as the panel's`() = runTest {
+        val hardware = Hardware()
+        val devices = panel(mapOf(first to hardware))
+        devices.refreshLocal()
+
+        devices.setToggle(first.id, "indicator", false)
+
+        val entry = devices.state.value.settingsLogs.getValue(first.id).entries.single()
+        assertEquals(listOf(SettingChange("indicator", "true", "false")), entry.changes)
+        assertTrue(entry.fromPanel)
+    }
+
+    @Test
+    fun `the log survives a panel restart and catches changes made while it was away`() = runTest {
+        val prefs = FakeSharedPreferences()
+        var clock = at
+        val hardware = Hardware()
+        val before = panel(mapOf(first to hardware), store = HumidifierLogStore(prefs)) { clock }
+        before.refreshLocal()
+        hardware.sound = false
+        clock = at.plusSeconds(60)
+        before.refreshLocal()
+
+        hardware.target = 50
+        hardware.life = 5
+        clock = at.plusSeconds(3_600)
+        val after = panel(mapOf(first to hardware), store = HumidifierLogStore(prefs)) { clock }
+        assertEquals(1, after.state.value.settingsLogs.getValue(first.id).entries.size)
+        after.refreshLocal()
+
+        val log = after.state.value.settingsLogs.getValue(first.id)
+        assertEquals(2, log.entries.size)
+        val latest = log.entries.first()
+        assertEquals(listOf(SettingChange("target", "55", "50")), latest.changes)
+        assertEquals(true, latest.restarted)
+        assertEquals(at.plusSeconds(60).toEpochMilli(), latest.previousReadAtMillis)
+        assertEquals(at.toEpochMilli(), log.sinceMillis)
+    }
+
     private fun panel(
         hardware: Map<XiaomiLanDevice, Hardware>,
         configuration: () -> List<XiaomiLanDevice> = { hardware.keys.toList() },
+        store: HumidifierLogStore? = null,
         now: () -> Instant = { at },
     ): DiscoveredDevices {
         val byHost = hardware.mapKeys { it.key.host }
@@ -264,7 +370,7 @@ class LocalHumidifierTest {
             now = now,
         )
         val yandex = YandexClient(OkHttpClient(), { error("Local controls must not request a Yandex token") }, "test-household")
-        return DiscoveredDevices(yandex, local, now) { error("Local controls must not refresh Yandex") }
+        return DiscoveredDevices(yandex, local, now, store) { error("Local controls must not refresh Yandex") }
     }
 
     private class Hardware(
@@ -276,6 +382,8 @@ class LocalHumidifierTest {
         var indicator: Boolean = true,
         var sound: Boolean = true,
         var fault: Int = 0,
+        /** Seconds since boot; null leaves it out of `miIO.info`. */
+        var life: Long? = 3_600,
     )
 
     /** An in-memory appliance; no bind, connect, send or receive reaches the network. */
@@ -299,6 +407,12 @@ class LocalHumidifierTest {
                 return
             }
             val request = protocol.decode(data, 7)
+            if (request.getValue("method").jsonPrimitive.content == "miIO.info") {
+                failResponse = hardware.failReads
+                val info = JsonObject(hardware.life?.let { mapOf("life" to JsonPrimitive(it)) }.orEmpty())
+                response = protocol.encodePayload(7, 100, JsonObject(mapOf("id" to request.getValue("id"), "result" to info)))
+                return
+            }
             val read = request.getValue("method").jsonPrimitive.content == "get_properties"
             failResponse = read && hardware.failReads
             val parameters = (request.getValue("params") as JsonArray).map { it.jsonObject }

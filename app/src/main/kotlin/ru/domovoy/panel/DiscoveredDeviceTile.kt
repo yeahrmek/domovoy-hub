@@ -36,6 +36,7 @@ import ru.domovoy.R
 import ru.domovoy.core.Device
 import ru.domovoy.core.Reading
 import java.time.Instant
+import java.time.ZoneId
 import java.util.Locale
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -256,7 +257,14 @@ private fun ClimateSensorRow(
 }
 
 /** Power, modes and toggles follow the device capabilities on allowlisted types; entry devices remain read-only. */
-internal fun sheet(tile: Device, now: Instant, error: String?, controlledLight: BulbTileState? = null): TileSheet {
+internal fun sheet(
+    tile: Device,
+    now: Instant,
+    error: String?,
+    controlledLight: BulbTileState? = null,
+    log: HumidifierSettingsLog? = null,
+    zone: ZoneId = ZoneId.systemDefault(),
+): TileSheet {
     val light = switchLight(tile, listOfNotNull(controlledLight))
     val humidity = tile.ranges["humidity"].takeIf { tile.vendorType == "devices.types.humidifier" }
     val level = humidity?.bounds?.let { SheetLevel(humidity.value ?: it.min, it) }
@@ -289,6 +297,7 @@ internal fun sheet(tile: Device, now: Instant, error: String?, controlledLight: 
         modeTitles = mapOf("fan_speed" to "Интенсивность"),
         toggles = discoveredToggles(tile),
         notUpdating = error,
+        history = log?.let { sheetHistory(it, zone) },
     )
 }
 

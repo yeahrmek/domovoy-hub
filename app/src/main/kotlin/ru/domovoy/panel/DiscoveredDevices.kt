@@ -27,15 +27,18 @@ data class DiscoveredPanelState(
     val localPolledAt: Map<String, Instant> = emptyMap(),
     val readErrors: Map<String, String> = emptyMap(),
     val intercomGroups: Map<String, List<Device>> = emptyMap(),
+    /** Setting changes per direct-connection humidifier, kept across panel restarts. */
+    val settingsLogs: Map<String, HumidifierSettingsLog> = emptyMap(),
 )
 
 class DiscoveredDevices(
     private val client: YandexClient,
     private val xiaomi: XiaomiLanClient? = null,
     private val now: () -> Instant = Instant::now,
+    private val logStore: HumidifierLogStore? = null,
     private val reread: suspend () -> Unit,
 ) {
-    private val mutableState = MutableStateFlow(DiscoveredPanelState())
+    private val mutableState = MutableStateFlow(DiscoveredPanelState(settingsLogs = logStore?.load().orEmpty()))
     val state = mutableState.asStateFlow()
     private var yandexDevices = emptyList<Device>()
     private var localInventory = emptyList<Device>()
@@ -62,13 +65,20 @@ class DiscoveredDevices(
         inventory.map { base -> async { readLocal(base) } }.awaitAll().all { it }
     }
 
-    private suspend fun readLocal(base: Device): Boolean {
-        val result = requireNotNull(xiaomi).read(base)
+    private suspend fun readLocal(base: Device, fromPanel: Boolean = false): Boolean {
+        val local = requireNotNull(xiaomi)
+        val result = local.read(base)
         result.onSuccess { device ->
             localReadings[base.id] = device
+            // Uptime only tells a restart apart; without it the settings are still logged.
+            val uptime = local.uptimeSeconds(base.id).getOrNull()
+            val at = now()
+            val logs = mutableState.value.settingsLogs.let { it + (base.id to it[base.id].observe(device, uptime, at, fromPanel)) }
+            logStore?.save(logs)
             mutableState.value = mutableState.value.copy(
-                localPolledAt = mutableState.value.localPolledAt + (base.id to now()),
+                localPolledAt = mutableState.value.localPolledAt + (base.id to at),
                 readErrors = mutableState.value.readErrors - base.id,
+                settingsLogs = logs,
             )
         }.onFailure { failure ->
             mutableState.value = mutableState.value.copy(readErrors = mutableState.value.readErrors + (base.id to failure.describe()))
@@ -179,7 +189,7 @@ class DiscoveredDevices(
             action().getOrThrow()
             if (xiaomi?.configured(id) == true) {
                 val tile = mutableState.value.tiles.first { it.id == id }
-                check(readLocal(tile)) { "Не удалось подтвердить состояние увлажнителя" }
+                check(readLocal(tile, fromPanel = true)) { "Не удалось подтвердить состояние увлажнителя" }
             } else {
                 reread()
             }

@@ -140,6 +140,8 @@ internal data class TileSheet(
     val notUpdating: String?,
     /** Modes and switches the device ignores while off stay disabled until power is confirmed. */
     val settingsNeedPower: Boolean = false,
+    /** Recent setting changes; only direct-connection humidifiers keep a log. */
+    val history: SheetHistory? = null,
 )
 
 /** The word every tile on this wall uses for a value the vendor has never sent. */

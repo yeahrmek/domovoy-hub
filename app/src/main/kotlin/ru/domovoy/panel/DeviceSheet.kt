@@ -155,6 +155,7 @@ internal fun DeviceSheet(
                     onSetSpeed = onSetSpeed,
                     enabled = !pending,
                 )
+                sheet.history?.let { SheetHistorySection(it) }
             }
         }
     }
@@ -264,6 +265,27 @@ private fun readingGlyph(label: String): Int? = when (label) {
     "Скорость" -> R.drawable.ic_mode_fan
     "Открытие" -> R.drawable.ic_vertical_shades
     else -> null
+}
+
+/** When each logged setting changed and, where known, whether the panel or a restart did it. */
+@Composable
+private fun SheetHistorySection(history: SheetHistory) {
+    ControlSection("Изменения настроек") {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (history.entries.isEmpty()) Text("Изменений не было", style = MaterialTheme.typography.bodyLarge)
+            history.entries.forEach { entry ->
+                Column(Modifier.semantics(mergeDescendants = true) {}) {
+                    Text(
+                        listOfNotNull(entry.time, entry.source).joinToString(" · "),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(entry.text, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+            Text(history.since, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
 /** Render only the actions advertised by this device. */

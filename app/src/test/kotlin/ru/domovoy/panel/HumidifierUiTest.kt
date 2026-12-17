@@ -156,6 +156,33 @@ class HumidifierUiTest {
     }
 
     @Test
+    fun `details list recent setting changes below the controls`() {
+        val local = directDevice().copy(toggles = mapOf("indicator" to Toggle(false, reading), "sound" to Toggle(false, reading)))
+        val read = Flat.NOW.toEpochMilli()
+        val log = HumidifierSettingsLog(
+            read - 86_400_000,
+            read,
+            3_600,
+            emptyMap(),
+            listOf(SettingsLogEntry(read, read - 300_000, listOf(SettingChange("sound", "true", "false")), restarted = true, fromPanel = false)),
+        )
+        render(
+            discovered = DiscoveredPanelState(
+                tiles = listOf(local),
+                localIds = setOf(local.id),
+                localPolledAt = mapOf(local.id to Flat.NOW),
+                settingsLogs = mapOf(local.id to log),
+            ),
+        )
+        cardTextNode("Увлажнитель", useUnmergedTree = true).performTouchInput { click() }
+        compose.onNodeWithText("Изменения настроек").performScrollTo().assertExists()
+        compose.onNodeWithText("Звук: вкл → выкл").assertExists()
+        compose.onNodeWithText("После перезапуска", substring = true).assertExists()
+        compose.onNodeWithText("Журнал ведётся с", substring = true).assertExists()
+        capture("settings-history-light")
+    }
+
+    @Test
     fun `an empty tank is said on the card and in details without a stale-update warning`() {
         val local = directDevice().copy(events = mapOf("fault" to EventProperty("water_shortage", reading)))
         render(
