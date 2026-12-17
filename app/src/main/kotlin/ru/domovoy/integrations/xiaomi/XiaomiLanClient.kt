@@ -116,6 +116,13 @@ class XiaomiLanClient(
         )
     }
 
+    /** Seconds since the unit booted (`miIO.info` `life`); it only goes down when the unit restarts. */
+    suspend fun uptimeSeconds(id: String): Result<Long> = result {
+        val info = request(id, "miIO.info", JsonArray(emptyList()))["result"] as? JsonObject
+        (info?.get("life") as? JsonPrimitive)?.content?.toLongOrNull()?.takeIf { it >= 0 }
+            ?: throw IOException("Нет времени работы увлажнителя")
+    }
+
     suspend fun setHumidity(id: String, percent: Double): Result<Unit> = result {
         require(percent.isFinite() && percent in 40.0..80.0 && percent % 1.0 == 0.0) { "Влажность должна быть целым числом от 40 до 80%" }
         write(id, HUMIDIFIER, 6, JsonPrimitive(percent.toInt()))
