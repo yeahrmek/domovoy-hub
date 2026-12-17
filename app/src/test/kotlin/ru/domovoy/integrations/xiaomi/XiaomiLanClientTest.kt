@@ -123,6 +123,22 @@ class XiaomiLanClientTest {
     }
 
     @Test
+    fun `uptime comes from the unit's own seconds since boot`() = runTest {
+        val requests = mutableListOf<JsonObject>()
+        val client = XiaomiLanClient({ listOf(config) }, { Appliance(token, requests = requests, life = JsonPrimitive(70_848)) })
+        assertEquals(70_848L, client.uptimeSeconds(device.id).getOrThrow())
+        assertEquals("miIO.info", requests.single().getValue("method").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `a missing or malformed uptime is a failure rather than a restart`() = runTest {
+        listOf(null, JsonPrimitive("soon"), JsonPrimitive(-1)).forEach { life ->
+            val client = XiaomiLanClient({ listOf(config) }, { Appliance(token, life = life) })
+            assertTrue(client.uptimeSeconds(device.id).isFailure)
+        }
+    }
+
+    @Test
     fun `unknown switches never open a socket`() = runTest {
         val client = XiaomiLanClient({ listOf(config) }, { error("Unexpected network access") })
         assertTrue(client.setToggle(device.id, "child_lock", true).isFailure)
@@ -164,6 +180,8 @@ class XiaomiLanClientTest {
         private val lostReply: Boolean = false,
         private val fault: Int = 0,
         private val wrongProperty: Boolean = false,
+        /** Seconds since boot in the `miIO.info` reply; null omits the field. */
+        private val life: JsonPrimitive? = JsonPrimitive(3_600),
         /** Indicator, sound and tank properties; null leaves them unsupported, as on an older firmware. */
         extras: Map<Pair<Int, Int>, JsonPrimitive>? = mapOf(5 to 1 to JsonPrimitive(true), 6 to 1 to JsonPrimitive(false), 7 to 1 to JsonPrimitive(false), 7 to 2 to JsonPrimitive(false)),
     ) : DatagramSocket(null as SocketAddress?) {
@@ -194,7 +212,15 @@ class XiaomiLanClientTest {
                 requestCount++
                 val id = body.getValue("id")
                 val requested = (body["params"] as JsonArray).map { it.jsonObject }
-                val result = if (body.getValue("method").jsonPrimitive.content == "get_properties") {
+                val method = body.getValue("method").jsonPrimitive.content
+                val result = if (method == "miIO.info") {
+                    JsonObject(
+                        buildMap {
+                            put("fw_ver", JsonPrimitive("2.1.3"))
+                            life?.let { put("life", it) }
+                        },
+                    )
+                } else if (method == "get_properties") {
                     JsonArray(
                         requested.map { property ->
                             val service = property.getValue("siid").jsonPrimitive.int
