@@ -319,7 +319,9 @@ private fun Panel(
         }
     }
     val xiaomiInterval by xiaomiPolling.interval.collectAsState()
-    LaunchedEffect(xiaomiPolling, foreground) { xiaomiPolling.run(foreground, domonapCalls.state) }
+    // Humidifiers keep being read with the screen off, so a restart is seen and undone within minutes;
+    // intercom calls still pause them.
+    LaunchedEffect(xiaomiPolling) { xiaomiPolling.run(MutableStateFlow(true), domonapCalls.state) }
     val tuyaNetwork = remember(context) { TuyaLanNetwork(context.applicationContext) }
     val tuyaPoll =
         remember(tuyaNetwork) {
