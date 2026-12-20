@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -32,12 +33,16 @@ import ru.domovoy.core.Device
 import ru.domovoy.core.DeviceKind
 import ru.domovoy.core.EventProperty
 import ru.domovoy.core.FloatProperty
+import ru.domovoy.core.Mode
+import ru.domovoy.core.OnOff
 import ru.domovoy.core.Reading
+import ru.domovoy.core.Toggle
 import ru.domovoy.panelDarkScheme
 import ru.domovoy.panelLightScheme
 import ru.domovoy.panelTypography
 import java.io.File
 import java.time.Instant
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -154,6 +159,41 @@ class DiscoveredDevicesUiTest {
         ).assert(hasText("23.5 °C"))
             .assert(hasText("—"))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Нет связи с сервисом"))
+    }
+
+    @Test
+    fun `a discovered fan sheet renders its advertised speeds and oscillation and sends them`() {
+        val fan = Device(
+            id = "fan",
+            name = "Вентилятор",
+            kind = DeviceKind.Other,
+            room = "Коридор",
+            onOff = OnOff(isOn = true, lastUpdated = reading),
+            vendorType = "devices.types.ventilation.fan",
+            modes = mapOf("fan_speed" to Mode("high", listOf("low", "high"), reading)),
+            toggles = mapOf("oscillation" to Toggle(false, reading)),
+        )
+        val sent = mutableListOf<String>()
+        compose.setContent {
+            MaterialTheme(colorScheme = panelLightScheme, typography = panelTypography) {
+                Surface {
+                    PanelRooms(
+                        acs = AcPanelState(), curtains = CurtainPanelState(), strips = LightStripPanelState(),
+                        recuperators = RecuperatorPanelState(), bulbs = BulbPanelState(), launchers = emptyList(),
+                        discovered = DiscoveredPanelState(listOf(fan), lastPolledAt = now),
+                        now = now, yandexInterval = 15.seconds, tuyaInterval = 6.minutes,
+                        openSheet = androidx.compose.runtime.remember { mutableStateOf<String?>("fan") },
+                        onSetDiscoveredMode = { id, instance, value -> sent += "$id $instance $value" },
+                        onSetDiscoveredToggle = { id, instance, on -> sent += "$id $instance $on" },
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("Низкая").performClick()
+        compose.onNode(hasText("Качание") and SemanticsMatcher.keyIsDefined(SemanticsProperties.ToggleableState))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+            .performClick()
+        assertEquals(listOf("fan fan_speed low", "fan oscillation true"), sent)
     }
 
     private fun render(dark: Boolean, error: String? = null, fontScale: Float = 1f) {

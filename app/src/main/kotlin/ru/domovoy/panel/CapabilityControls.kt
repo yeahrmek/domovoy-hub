@@ -2,10 +2,7 @@ package ru.domovoy.panel
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
@@ -17,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.triStateToggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,7 +21,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -78,6 +73,8 @@ internal fun capabilityLabel(value: String): String = when (value) {
     "ionization" -> "Ионизация"
     "keep_warm" -> "Поддержание тепла"
     "backlight" -> "Подсветка"
+    "oscillation" -> "Качание"
+    "mute" -> "Без звука"
     "indicator" -> "Индикатор"
     "sound" -> "Звук"
     "candle" -> "Свеча"
@@ -247,12 +244,7 @@ internal fun ColorControls(
     color: ColorSetting? = null,
 ) {
     ControlSection("Цвет") {
-        Row(horizontalArrangement = Arrangement.spacedBy(CONTROL_GAP), verticalAlignment = Alignment.CenterVertically) {
-            RgbSwatch("Красный", Color.Red, enabled = enabled, selected = color?.instance == "rgb" && color.value?.toInt() == 0xFF0000, onClick = { onSetRgb(255 shl 16) })
-            RgbSwatch("Зелёный", Color.Green, enabled = enabled, selected = color?.instance == "rgb" && color.value?.toInt() == 0x00FF00, onClick = { onSetRgb(255 shl 8) })
-            RgbSwatch("Синий", Color.Blue, enabled = enabled, selected = color?.instance == "rgb" && color.value?.toInt() == 0x0000FF, onClick = { onSetRgb(255) })
-            RgbSwatch("Белый", Color.White, enabled = enabled, selected = color?.instance == "rgb" && color.value?.toInt() == 0xFFFFFF, onClick = { onSetRgb((255 shl 16) or (255 shl 8) or 255) })
-        }
+        HueSaturationPicker(color?.takeIf { it.instance == "rgb" }?.value?.toInt(), onSetRgb, enabled)
     }
     if (scenes.isNotEmpty()) {
         ControlSection("Сцены") {
@@ -342,35 +334,5 @@ private fun CapabilityButton(
             color = content,
             fontWeight = if (selected) FontWeight.SemiBold else null,
         )
-    }
-}
-
-@Composable
-private fun RgbSwatch(
-    label: String,
-    color: Color,
-    enabled: Boolean,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier =
-        Modifier.size(MIN_TOUCH).alpha(if (enabled) 1f else 0.38f).clip(CircleShape).background(color)
-            .border(if (selected) 4.dp else 2.dp, if (selected) highlightContainer() else MaterialTheme.colorScheme.outline, CircleShape)
-            .semantics {
-                contentDescription = label
-                this.selected = selected
-            }
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (selected) {
-            Icon(
-                painter = painterResource(R.drawable.ic_check),
-                contentDescription = null,
-                tint = if (color == Color.White || color == Color.Green) Color.Black else Color.White,
-                modifier = Modifier.size(CONTROL_ICON),
-            )
-        }
     }
 }

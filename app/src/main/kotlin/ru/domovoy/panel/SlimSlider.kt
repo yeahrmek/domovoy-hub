@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -175,6 +176,8 @@ internal fun SlimSlider(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     thumbShape: LevelThumbShape = LevelThumbShape.Oval,
+    /** The rail's fill; the colour picker paints the hues it selects between. */
+    rail: Brush? = null,
 ) {
     val filled = highlightContainer()
     val empty = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -206,6 +209,11 @@ internal fun SlimSlider(
                 val y = (size.height - trackHeight) / 2
                 drawRoundRect(railOutline.copy(alpha = opacity), topLeft = Offset(0f, y - 1.dp.toPx()), size = Size(size.width, trackHeight + 2.dp.toPx()), cornerRadius = CornerRadius(9.dp.toPx()))
                 val corner = CornerRadius(8.dp.toPx())
+                if (rail != null) {
+                    // The picker's rail shows every value it can choose, so nothing is filled over it.
+                    drawRoundRect(brush = rail, topLeft = Offset(0f, y), size = Size(size.width, trackHeight), cornerRadius = corner, alpha = opacity)
+                    return@Canvas
+                }
                 drawRoundRect(empty, topLeft = Offset(0f, y), size = Size(size.width, trackHeight), cornerRadius = corner, alpha = opacity)
                 // At least the rounded cap stays filled, so the bottom of the range still reads as a value.
                 val filledWidth = (size.width * fraction).coerceAtLeast(trackHeight)
