@@ -291,7 +291,9 @@ class LocalHumidifierTest {
 
         devices.refreshLocal()
 
-        val (restartOnly, reset) = devices.state.value.settingsLogs.getValue(first.id).entries
+        val entries = devices.state.value.settingsLogs.getValue(first.id).entries
+        val restartOnly = entries.first()
+        val reset = entries.last()
         assertEquals(listOf(SettingChange("target", "55", "45"), SettingChange("indicator", "true", "false")), reset.changes)
         assertEquals(true, reset.restarted)
         assertTrue(restartOnly.changes.isEmpty())
@@ -349,12 +351,119 @@ class LocalHumidifierTest {
         after.refreshLocal()
 
         val log = after.state.value.settingsLogs.getValue(first.id)
-        assertEquals(2, log.entries.size)
-        val latest = log.entries.first()
+        assertEquals(3, log.entries.size)
+        val latest = log.entries.first { it.restarted == true }
         assertEquals(listOf(SettingChange("target", "55", "50")), latest.changes)
         assertEquals(true, latest.restarted)
         assertEquals(at.plusSeconds(60).toEpochMilli(), latest.previousReadAtMillis)
         assertEquals(at.toEpochMilli(), log.sinceMillis)
+    }
+
+    @Test
+    fun `settings wiped by a restart are written back and logged as restored`() = runTest {
+        var clock = at
+        val hardware = Hardware(target = 49, sound = false, indicator = false, life = 86_400)
+        val devices = panel(mapOf(first to hardware)) { clock }
+        devices.refreshLocal()
+        restart(hardware)
+        clock = at.plusSeconds(300)
+
+        devices.refreshLocal()
+
+        assertEquals(Triple(49, false, false), Triple(hardware.target, hardware.sound, hardware.indicator))
+        assertEquals(4, hardware.mode)
+        val (restored, restart) = devices.state.value.settingsLogs.getValue(first.id).entries
+        assertEquals(true, restart.restarted)
+        assertTrue(restored.restored)
+        assertEquals(listOf(SettingChange("target", "60", "49"), SettingChange("sound", "true", "false"), SettingChange("indicator", "true", "false")), restored.changes)
+        assertEquals(49.0, devices.state.value.tiles.single().ranges.getValue("humidity").value)
+        assertTrue(devices.state.value.commandErrors.isEmpty())
+        assertTrue(devices.state.value.pending.isEmpty())
+    }
+
+    @Test
+    fun `a failed restore says so and is retried on the next read`() = runTest {
+        var clock = at
+        val hardware = Hardware(target = 49, sound = false, life = 86_400)
+        val devices = panel(mapOf(first to hardware)) { clock }
+        devices.refreshLocal()
+        restart(hardware)
+        hardware.rejectWrites = true
+        clock = at.plusSeconds(300)
+
+        devices.refreshLocal()
+
+        assertEquals(60, hardware.target)
+        assertEquals("Не удалось вернуть настройки после перезапуска", devices.state.value.commandErrors[first.id])
+        hardware.rejectWrites = false
+        clock = at.plusSeconds(600)
+
+        devices.refreshLocal()
+
+        assertEquals(49 to false, hardware.target to hardware.sound)
+        assertTrue(devices.state.value.commandErrors.isEmpty())
+    }
+
+    @Test
+    fun `a panel command after a restart cancels the pending restore`() = runTest {
+        var clock = at
+        val hardware = Hardware(target = 49, sound = false, life = 86_400)
+        val devices = panel(mapOf(first to hardware)) { clock }
+        devices.refreshLocal()
+        restart(hardware)
+        hardware.rejectWrites = true
+        clock = at.plusSeconds(300)
+        devices.refreshLocal()
+        hardware.rejectWrites = false
+
+        devices.setHumidity(first.id, 52.0)
+        clock = at.plusSeconds(600)
+        devices.refreshLocal()
+
+        assertEquals(52 to true, hardware.target to hardware.sound)
+    }
+
+    @Test
+    fun `restore gives up an hour after the restart and leaves later settings alone`() = runTest {
+        var clock = at
+        val hardware = Hardware(target = 49, life = 86_400)
+        val devices = panel(mapOf(first to hardware)) { clock }
+        devices.refreshLocal()
+        restart(hardware)
+        hardware.rejectWrites = true
+        clock = at.plusSeconds(300)
+        devices.refreshLocal()
+        hardware.rejectWrites = false
+        clock = at.plusSeconds(300 + 3_601)
+
+        devices.refreshLocal()
+
+        assertEquals(60, hardware.target)
+        assertEquals("Не удалось вернуть настройки после перезапуска", devices.state.value.commandErrors[first.id])
+    }
+
+    @Test
+    fun `settings changed without a restart are never written back`() = runTest {
+        var clock = at
+        val hardware = Hardware(target = 49)
+        val devices = panel(mapOf(first to hardware)) { clock }
+        devices.refreshLocal()
+        hardware.target = 60
+        hardware.life = 3_900
+        clock = at.plusSeconds(300)
+
+        devices.refreshLocal()
+
+        assertEquals(60, hardware.target)
+        assertFalse(devices.state.value.settingsLogs.getValue(first.id).entries.single().restored)
+    }
+
+    /** The jsq5 comes back from a power cut at 60%, with sound and indicator on. */
+    private fun restart(hardware: Hardware) {
+        hardware.life = 20
+        hardware.target = 60
+        hardware.sound = true
+        hardware.indicator = true
     }
 
     private fun panel(

@@ -62,10 +62,10 @@ class DiscoveredDevices(
         localReadings.keys.retainAll(ids)
         mutableState.value = mutableState.value.copy(localIds = ids)
         render()
-        inventory.map { base -> async { readLocal(base) } }.awaitAll().all { it }
+        inventory.map { base -> async { readLocal(base).also { if (it) restoreAfterRestart(base.id) } } }.awaitAll().all { it }
     }
 
-    private suspend fun readLocal(base: Device, fromPanel: Boolean = false): Boolean {
+    private suspend fun readLocal(base: Device, fromPanel: Boolean = false, restored: Boolean = false): Boolean {
         val local = requireNotNull(xiaomi)
         val result = local.read(base)
         result.onSuccess { device ->
@@ -73,7 +73,7 @@ class DiscoveredDevices(
             // Uptime only tells a restart apart; without it the settings are still logged.
             val uptime = local.uptimeSeconds(base.id).getOrNull()
             val at = now()
-            val logs = mutableState.value.settingsLogs.let { it + (base.id to it[base.id].observe(device, uptime, at, fromPanel)) }
+            val logs = mutableState.value.settingsLogs.let { it + (base.id to it[base.id].observe(device, uptime, at, fromPanel, restored)) }
             logStore?.save(logs)
             mutableState.value = mutableState.value.copy(
                 localPolledAt = mutableState.value.localPolledAt + (base.id to at),
@@ -180,7 +180,36 @@ class DiscoveredDevices(
         }
     }
 
-    private suspend fun command(id: String, action: suspend () -> Result<Unit>) {
+    /** Writes back the settings a restart wiped, within an hour of seeing the restart. */
+    private suspend fun restoreAfterRestart(id: String) {
+        val log = mutableState.value.settingsLogs[id]
+        val since = log?.restoreSinceMillis
+        if (log == null || since == null || log.restore.isEmpty() || id in mutableState.value.pending) return
+        if (now().toEpochMilli() - since > RESTORE_WINDOW_MILLIS) {
+            val logs = mutableState.value.settingsLogs + (id to log.copy(restore = emptyMap(), restoreSinceMillis = null))
+            logStore?.save(logs)
+            mutableState.value = mutableState.value.copy(settingsLogs = logs)
+            return
+        }
+        val local = requireNotNull(xiaomi)
+        command(id, restored = true, failure = "Не удалось вернуть настройки после перезапуска") {
+            log.restore.entries.fold(Result.success(Unit)) { written, (setting, value) ->
+                written.mapCatching {
+                    when (setting) {
+                        "target" -> local.setHumidity(id, value.toDouble())
+                        else -> local.setToggle(id, setting, value.toBoolean())
+                    }.getOrThrow()
+                }
+            }
+        }
+    }
+
+    private suspend fun command(
+        id: String,
+        restored: Boolean = false,
+        failure: String? = null,
+        action: suspend () -> Result<Unit>,
+    ) {
         mutableState.value = mutableState.value.copy(
             pending = mutableState.value.pending + id,
             commandErrors = mutableState.value.commandErrors - id,
@@ -189,14 +218,14 @@ class DiscoveredDevices(
             action().getOrThrow()
             if (xiaomi?.configured(id) == true) {
                 val tile = mutableState.value.tiles.first { it.id == id }
-                check(readLocal(tile, fromPanel = true)) { "Не удалось подтвердить состояние увлажнителя" }
+                check(readLocal(tile, fromPanel = !restored, restored = restored)) { "Не удалось подтвердить состояние увлажнителя" }
             } else {
                 reread()
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (failure: Exception) {
-            mutableState.value = mutableState.value.copy(commandErrors = mutableState.value.commandErrors + (id to failure.describe()))
+        } catch (error: Exception) {
+            mutableState.value = mutableState.value.copy(commandErrors = mutableState.value.commandErrors + (id to (failure ?: error.describe())))
         } finally {
             mutableState.value = mutableState.value.copy(pending = mutableState.value.pending - id)
         }

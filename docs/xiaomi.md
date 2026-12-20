@@ -1,5 +1,31 @@
 # Xiaomi (Mi Home / Xiaomi Home)
 
+## Settings restored after a restart, 2026-12-20
+
+**Cause confirmed: a restart resets the settings.** The panel's log recorded both units restarting
+at about 08:40 on 2026-12-20, when their uptime went down. At the same time the router dropped
+(08:40:42–08:41:55) and the tablet's charger lost power; the tablet then ran on battery until
+19:43. Both units came back at target 60%, sound on and indicator on. Before the restart they had
+49% with sound off, and indicator off («Спальня») or on («Детская»). Identical values on both
+units point to the jsq5's own defaults.
+
+The same log had no reads from 2026-12-17 22:19 to 2026-12-20 08:42. Polling then paused while
+the screen was off. Humidifier polling now ignores the screen state and still pauses during
+intercom calls. The cadence is unchanged: 15 s after a touch, 1 min by day, 5 min at night.
+Yandex and Tuya polling still pause off-screen. Verified on the tablet: with the screen dozing,
+both units were read again within three minutes, while the tablet was on USB power. Android
+battery saving may delay these reads while the tablet runs on battery, which was the case for 11
+hours on 20 Dec; this has not been measured.
+
+**Restore.** When a read shows a restart together with changed target, sound or indicator, the
+panel writes back the values from the last read before the restart. It confirms them with a fresh
+read and logs them as **Возвращено после перезапуска**. Target is written without changing
+intensity, and power and intensity are not restored. A failed write shows «Не удалось вернуть
+настройки после перезапуска» and is retried on each later read for one hour after the restart.
+After that hour the values are left as they are, since by then they are more likely a choice. A
+command from the panel cancels a pending restore. Changes without a restart are only logged, never
+reverted. A real power cut has not yet been reproduced with this build.
+
 ## Humidifier settings change log, 2026-12-17
 
 The household reported that target humidity, sound and indicator "reset from time to time",

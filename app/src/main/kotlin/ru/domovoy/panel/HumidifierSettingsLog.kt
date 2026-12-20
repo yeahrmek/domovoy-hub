@@ -24,6 +24,8 @@ data class SettingsLogEntry(
     val restarted: Boolean?,
     /** The read confirmed a command sent from this panel. */
     val fromPanel: Boolean,
+    /** The read confirmed settings the panel wrote back after a restart. */
+    val restored: Boolean = false,
 )
 
 /**
@@ -40,6 +42,10 @@ data class HumidifierSettingsLog(
     val settings: Map<String, String>,
     /** Newest first, at most [MAX_ENTRIES]. */
     val entries: List<SettingsLogEntry> = emptyList(),
+    /** Settings a restart wiped that are still to be written back, with their values before it. */
+    val restore: Map<String, String> = emptyMap(),
+    /** When the restart behind [restore] was seen; restoring stops [RESTORE_WINDOW_MILLIS] later. */
+    val restoreSinceMillis: Long? = null,
 )
 
 /** The next log after a successful read; the first read only starts it. */
@@ -48,6 +54,7 @@ internal fun HumidifierSettingsLog?.observe(
     uptimeSeconds: Long?,
     at: Instant,
     fromPanel: Boolean,
+    restored: Boolean = false,
 ): HumidifierSettingsLog {
     val settings = loggedSettings(device)
     val readAt = at.toEpochMilli()
@@ -57,9 +64,22 @@ internal fun HumidifierSettingsLog?.observe(
     }
     val previousUptime = this.uptimeSeconds
     val restarted = if (uptimeSeconds == null || previousUptime == null) null else uptimeSeconds < previousUptime
-    val entry = SettingsLogEntry(readAt, lastReadAtMillis, changes, restarted, fromPanel)
+    val entry = SettingsLogEntry(readAt, lastReadAtMillis, changes, restarted, fromPanel, restored)
         .takeIf { changes.isNotEmpty() || restarted == true }
+    val wiped = restarted == true && changes.isNotEmpty() && !fromPanel
+    // A restart queues the old values; a matching read or a panel command settles them.
+    val restore = when {
+        fromPanel -> emptyMap()
+        wiped -> changes.associate { it.setting to it.from }
+        else -> restore.filter { (setting, value) -> settings[setting] != value }
+    }
     return copy(
+        restore = restore,
+        restoreSinceMillis = when {
+            restore.isEmpty() -> null
+            wiped -> readAt
+            else -> restoreSinceMillis
+        },
         lastReadAtMillis = readAt,
         // An unknown uptime keeps the last one: it still bounds the next reading from below.
         uptimeSeconds = uptimeSeconds ?: previousUptime,
@@ -76,6 +96,9 @@ private fun loggedSettings(device: Device): Map<String, String> = buildMap {
 }
 
 private const val MAX_ENTRIES = 30
+
+/** After an hour, a value still not written back is more likely a choice than a reset. */
+internal const val RESTORE_WINDOW_MILLIS = 60 * 60 * 1000L
 
 /** Kept in its own plain file: it holds no credential and is written on every humidifier read. */
 class HumidifierLogStore(private val prefs: SharedPreferences?) {
@@ -106,6 +129,7 @@ internal fun sheetHistory(log: HumidifierSettingsLog, zone: ZoneId): SheetHistor
             text = entry.changes.joinToString("; ") { "${settingLabel(it.setting)}: ${settingValue(it.setting, it.from)} → ${settingValue(it.setting, it.to)}${settingUnit(it.setting)}" }
                 .ifEmpty { "Перезапуск, настройки не изменились" },
             source = when {
+                entry.restored -> "Возвращено после перезапуска"
                 entry.fromPanel -> "С панели"
                 entry.restarted == true && entry.changes.isNotEmpty() -> "После перезапуска"
                 else -> null
