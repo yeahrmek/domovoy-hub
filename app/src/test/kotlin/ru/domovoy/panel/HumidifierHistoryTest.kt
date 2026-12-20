@@ -43,6 +43,15 @@ class HumidifierHistoryTest {
     }
 
     @Test
+    fun `settings written back after a restart say so`() {
+        val entry = SettingsLogEntry(at("2026-12-20T08:47:00"), at("2026-12-20T08:46:00"), listOf(SettingChange("target", "60", "49")), restarted = false, fromPanel = false, restored = true)
+        val log = HumidifierSettingsLog(at("2026-12-17T13:37:00"), at("2026-12-20T08:47:00"), 300, emptyMap(), listOf(entry))
+        val shown = sheetHistory(log, zone).entries.single()
+        assertEquals("Возвращено после перезапуска", shown.source)
+        assertEquals("Целевая влажность: 60 → 49%", shown.text)
+    }
+
+    @Test
     fun `only the latest five changes are printed`() {
         val entry = SettingsLogEntry(at("2026-12-17T09:40:00"), at("2026-12-17T09:39:00"), listOf(SettingChange("sound", "false", "true")), restarted = null, fromPanel = false)
         val log = HumidifierSettingsLog(at("2026-12-16T19:14:00"), at("2026-12-17T09:40:00"), null, emptyMap(), List(8) { entry })
