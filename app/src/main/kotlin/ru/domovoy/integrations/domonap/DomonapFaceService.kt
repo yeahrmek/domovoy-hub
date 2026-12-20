@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.time.Duration
 import java.time.Instant
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -31,7 +32,8 @@ private const val MAX_FRAMES = 30
 /**
  * Log-only face recogniser for Domonap calls. While a call notification is up it screenshots the
  * screen once a second (30 at most), matches faces against family photos and appends one record
- * per call to faces/calls.jsonl. It never opens the door, draws nothing and does not touch the call.
+ * per call to faces/calls.jsonl. Frames, crops and per-frame timings go to the call's folder so the
+ * call can be re-scored offline later. It never opens the door, draws nothing and does not touch the call.
  * Files live in the app's external files dir so adb can reach them on release builds.
  */
 class DomonapFaceService : AccessibilityService() {
@@ -78,20 +80,33 @@ class DomonapFaceService : AccessibilityService() {
             models.use {
                 val gallery = runCatching { photos.gallery(models) }.getOrElse { FamilyGallery(emptyMap()) }
                 if (gallery.isEmpty) status = "gallery empty"
-                val crops = log.cropsDir(started)
+                val callDir = log.cropsDir(started)
+                fun logFrame(record: FrameRecord) = runCatching { log.appendFrame(started, record) }
                 repeat(MAX_FRAMES) { frame ->
+                    val atMs = Duration.between(started, Instant.now()).toMillis()
+                    val shotAt = System.nanoTime()
                     val image = try {
                         screenshot()
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: IllegalStateException) {
                         call.addFailure(e.message.orEmpty())
+                        logFrame(frameRecord(frame, atMs, elapsedMs(shotAt), analysisMs = 0, error = e.message.orEmpty()))
                         null
                     }
                     if (image != null) {
-                        runCatching { analyse(models, gallery, image, File(crops, frame.toString())) }
-                            .onSuccess(call::addFrame)
-                            .onFailure { call.addFailure("analysis: ${it.javaClass.simpleName}") }
+                        val captureMs = elapsedMs(shotAt)
+                        saveFrame(image, File(callDir, "frame-$frame.jpg"))
+                        val analysedAt = System.nanoTime()
+                        runCatching { analyse(models, gallery, image, File(callDir, frame.toString())) }
+                            .onSuccess { faces ->
+                                call.addFrame(faces.map { (face, match) -> FrameFace(match, face.width.roundToInt()) })
+                                logFrame(frameRecord(frame, atMs, captureMs, elapsedMs(analysedAt), faces))
+                            }.onFailure {
+                                val reason = "analysis: ${it.javaClass.simpleName}"
+                                call.addFailure(reason)
+                                logFrame(frameRecord(frame, atMs, captureMs, elapsedMs(analysedAt), error = reason))
+                            }
                         image.recycle()
                     }
                     delay(FRAME_INTERVAL_MS)
@@ -110,15 +125,30 @@ class DomonapFaceService : AccessibilityService() {
         gallery: FamilyGallery,
         image: Bitmap,
         cropPrefix: File,
-    ): List<FrameFace> = models.detect(image).mapIndexed { index, face ->
+    ): List<Pair<DetectedFace, FaceMatch?>> = models.detect(image).mapIndexed { index, face ->
         val aligned = models.align(image, face)
         val match = gallery.bestMatch(models.embed(aligned))
         val label = match?.let { "-${it.name}-${String.format(Locale.ROOT, "%.2f", it.score)}" }.orEmpty()
         cropPrefix.parentFile?.mkdirs()
         runCatching { File("${cropPrefix.path}-$index$label.jpg").outputStream().use { aligned.compress(Bitmap.CompressFormat.JPEG, 90, it) } }
         aligned.recycle()
-        FrameFace(match, face.width.roundToInt())
+        face to match
     }
+
+    /** Half-size frame, enough to re-run detection offline (the detector sees a quarter-size letterbox). */
+    private fun saveFrame(
+        image: Bitmap,
+        file: File,
+    ) {
+        runCatching {
+            file.parentFile?.mkdirs()
+            val half = Bitmap.createScaledBitmap(image, image.width / 2, image.height / 2, true)
+            file.outputStream().use { half.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+            half.recycle()
+        }
+    }
+
+    private fun elapsedMs(since: Long) = (System.nanoTime() - since) / 1_000_000
 
     @RequiresApi(Build.VERSION_CODES.R)
     private suspend fun screenshot(): Bitmap = suspendCancellableCoroutine { continuation ->

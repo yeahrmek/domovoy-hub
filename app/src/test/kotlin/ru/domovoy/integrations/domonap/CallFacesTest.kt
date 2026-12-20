@@ -99,6 +99,30 @@ class CallFacesTest {
     }
 
     @Test
+    fun `each frame is logged with its timings, boxes and matches in the call's folder`(
+        @TempDir dir: File,
+    ) {
+        val log = FaceLog(dir) { start }
+        val face = DetectedFace(0.87654f, 10.4f, 20.6f, 130.2f, 160.9f, List(5) { 0f to 0f })
+        log.appendFrame(
+            start,
+            frameRecord(frame = 4, atMs = 4_210, captureMs = 35, analysisMs = 980, faces = listOf(face to FaceMatch("Mum", 0.61234f))),
+        )
+        log.appendFrame(start, frameRecord(frame = 5, atMs = 6_400, captureMs = 0, analysisMs = 0, error = "screenshot error 3"))
+
+        val lines = File(log.cropsDir(start), "frames.jsonl").readLines().map { Json.decodeFromString<FrameRecord>(it) }
+
+        val logged = lines.first().faces.single()
+        assertEquals(listOf(10, 21, 130, 161), listOf(logged.left, logged.top, logged.right, logged.bottom))
+        assertEquals(0.877f, logged.detection)
+        assertEquals("Mum", logged.name)
+        assertEquals(0.612f, logged.score)
+        assertEquals(980, lines.first().analysisMs)
+        assertEquals("screenshot error 3", lines.last().error)
+        assertTrue(lines.last().faces.isEmpty())
+    }
+
+    @Test
     fun `crops and log lines older than thirty days are deleted`(
         @TempDir dir: File,
     ) {

@@ -34,9 +34,17 @@ Each face's cosine similarity to the enrolled family photos goes into one record
 opens the door, draws nothing, and does not answer or end the call. ONNX Runtime runs with two
 threads on one background-priority thread, and models are loaded per call, then closed.
 
-**Not verified on the tablet yet:**
-- that screenshots show Domonap's live video rather than black;
-- detector and embedding output on real frames;
+**Seen on the tablet, 17–19 Dec 2026.** Five real calls were logged with an empty family gallery.
+Two had a face in most frames, at up to 320 px wide, and three had none. Two inspected crops were
+upright and centred. So screenshots do carry Domonap's video, and detection and alignment work on
+it. Why the three calls showed no face is unknown; the frames had not been saved yet.
+
+Frames arrived about every two seconds, not one: the Dec 18 call got 11 frames in 23 seconds. The
+most likely cause is about a second of analysis per frame on top of the one-second wait. Per-frame
+timings are now logged to confirm this.
+
+**Still unverified:**
+- matching scores, which need family photos in `family/`;
 - that recognition does not degrade call video or audio.
 
 Unit tests cover matching, alignment, SCRFD decoding, the per-call record and retention.
@@ -50,12 +58,15 @@ side-loaded to the tablet. Files live in the app's external files dir so adb wor
   family/<name>/*.jpg|png                      reference photos, or 112x112 crops picked from crops/
   gallery.json                                 per person: photos, usable, least similar photo pair
   calls.jsonl                                  one CallFaceRecord per call
-  crops/<call start ms>/<frame>-<face>[-<name>-<score>].jpg
+  crops/<call start ms>/<frame>-<face>[-<name>-<score>].jpg   aligned 112x112 face crops
+  crops/<call start ms>/frame-<frame>.jpg     the screenshot at half resolution, for offline re-runs
+  crops/<call start ms>/frames.jsonl          per frame: ms from call start, capture and analysis ms,
+                                              face boxes in screenshot pixels, detection score, match
 ```
 
 Setup: push the two models and family photos with `adb push`, then enable "Лица у домофона (только
 журнал)" in Settings → Accessibility. `calls.jsonl` and `crops/` are deleted after 30 days. Crops
-include strangers' faces, so treat the folder as private.
+and frames include strangers' faces and the Domonap call screen, so treat the folder as private.
 
 Record status values:
 - `ok`;
