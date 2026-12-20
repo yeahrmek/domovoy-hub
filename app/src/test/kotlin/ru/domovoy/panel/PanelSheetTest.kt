@@ -17,7 +17,10 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -60,12 +63,17 @@ class PanelSheetTest {
     @Test
     fun `tapping a tile opens device readings without timestamps`() {
         compose.setContent { Panel() }
-        compose.onNodeWithText("Питание").assertDoesNotExist()
+        compose.onNode(isDialog()).assertDoesNotExist()
 
         compose.onNodeWithText("Кондиционер", useUnmergedTree = true).performClick()
 
-        compose.onNodeWithText("Питание").assertIsDisplayed()
-        compose.onNodeWithText("Задано").assertIsDisplayed()
+        // Power and the target are the sheet's own button and slider, not repeated as words.
+        compose.onNode(isDialog()).assertIsDisplayed()
+        // A tap outside or Back closes it; there is no "done" button.
+        compose.onNodeWithText("Готово").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Температура").assertIsDisplayed()
+        compose.onNodeWithText("Питание").assertDoesNotExist()
+        compose.onNodeWithText("Включено").assertDoesNotExist()
         compose.onAllNodesWithText("1 мин назад").assertCountEquals(0)
         compose.onNodeWithText("3 дн. назад").assertDoesNotExist()
     }
@@ -93,19 +101,19 @@ class PanelSheetTest {
 
         // The background remains drawn, but its semantics are hidden while the sheet is modal.
         compose.onNodeWithText("24 °C").assertIsDisplayed()
-        compose.onNodeWithText("Готово").performClick()
+        compose.dismissSheet()
         compose.onAllNodesWithText("24 °C").assertCountEquals(1)
     }
 
     @Test
-    fun `the sheet goes away when it is done with`() {
+    fun `a tap on the dimmed wall closes the sheet`() {
         compose.setContent { Panel() }
         compose.onNodeWithText("Кондиционер", useUnmergedTree = true).performClick()
-        compose.onNodeWithText("Готово").assertIsDisplayed()
+        compose.onNode(isDialog()).assertIsDisplayed()
 
-        compose.onNodeWithText("Готово").performClick()
+        compose.dismissSheet()
 
-        compose.onNodeWithText("Готово").assertDoesNotExist()
+        compose.onNode(isDialog()).assertDoesNotExist()
         compose.onNodeWithText("Питание").assertDoesNotExist()
     }
 
@@ -120,7 +128,7 @@ class PanelSheetTest {
 
         compose.runOnIdle { back.onBackPressed() }
 
-        compose.onNodeWithText("Готово").assertDoesNotExist()
+        compose.onNode(isDialog()).assertDoesNotExist()
         compose.onNodeWithText("Кондиционер", useUnmergedTree = true).assertIsDisplayed()
     }
 
@@ -140,7 +148,7 @@ class PanelSheetTest {
             compose.onNode(isFocused()).assert(pane or hasAnyAncestor(pane))
         }
 
-        compose.onNodeWithText("Готово").performClick()
+        compose.dismissSheet()
 
         compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility))
             .assertDoesNotExist()
@@ -158,11 +166,11 @@ class PanelSheetTest {
             Panel(scroll = scroll, openSheet = openSheet)
         }
         compose.onNodeWithText("Кондиционер", useUnmergedTree = true).performClick()
-        compose.onNodeWithText("Готово").assertIsDisplayed()
+        compose.onNode(isDialog()).assertIsDisplayed()
 
         runBlocking { returnToHome(scroll, openSheet) }
 
-        compose.onNodeWithText("Готово").assertDoesNotExist()
+        compose.onNode(isDialog()).assertDoesNotExist()
         compose.onNodeWithText("Питание").assertDoesNotExist()
     }
 
@@ -177,7 +185,7 @@ class PanelSheetTest {
 
         compose.onAllNodesWithText("Домофон")[0].performClick()
 
-        compose.onNodeWithText("Готово").assertDoesNotExist()
+        compose.onNode(isDialog()).assertDoesNotExist()
         compose.onNodeWithText("Питание").assertDoesNotExist()
         assertEquals(Flat.launchers.first().packageName, opened)
     }
@@ -191,13 +199,13 @@ class PanelSheetTest {
 
         compose.onNodeWithText("Свет").performClick()
 
-        compose.onNodeWithText("Готово").assertDoesNotExist()
+        compose.onNode(isDialog()).assertDoesNotExist()
         compose.onNodeWithContentDescription("Настроить: Лампа 1, Спальня").assertIsDisplayed()
 
         compose.onNodeWithContentDescription("Настроить: Лампа 1, Спальня").performScrollTo().performClick()
 
-        compose.onNodeWithText("Готово").assertIsDisplayed()
-        compose.onNodeWithText("Питание").assertIsDisplayed()
+        compose.onNode(isDialog()).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Питание: Лампа 1, Спальня") and hasAnyAncestor(isDialog())).assertIsOn()
     }
 
     /** Спальня's two lamps: a group tile, and the two it opens. */

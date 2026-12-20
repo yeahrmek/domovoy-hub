@@ -67,7 +67,6 @@ import ru.domovoy.kiosk.PanelKiosk
 import ru.domovoy.kiosk.lockTaskChanges
 import ru.domovoy.panel.AdaptivePolling
 import ru.domovoy.panel.CardPreferencesStore
-import ru.domovoy.panel.MiHomeMessages
 import ru.domovoy.panel.PanelRooms
 import ru.domovoy.panel.QuickAppPicker
 import ru.domovoy.panel.QuickAppStore
@@ -250,6 +249,8 @@ private fun secrets(context: Context): PanelSecrets {
             return PanelSecrets(vacuumDeviceId = reason, yandexToken = reason, tuya = reason, xiaomi = reason, recuperators = KnownRecuperators(null))
         }
     val store = TokenStore(prefs)
+    // Dismissed Mi Home messages are remembered as hashes in the same encrypted store.
+    miHomeNotifications.restoreDismissed(prefs)
     store.seedXiaomiVacuumDeviceId(BuildConfig.XIAOMI_VACUUM_DEVICE_ID)
     store.seedYandexToken(BuildConfig.YANDEX_OAUTH_TOKEN)
     store.seedTuyaLanDevices(BuildConfig.TUYA_LOCAL_DEVICES)
@@ -480,9 +481,10 @@ private fun Panel(
         openSheet = openSheet,
         roomPickerOpen = roomPickerOpen,
         launcherErrors = launcherErrors,
-        notificationContent = {
-            if (callState != CallState.Active) MiHomeMessages(miHomeMessages, miHomeStatus)
-        },
+        // An active intercom call hides Mi Home's messages and closes their list.
+        miHomeMessages = if (callState != CallState.Active) miHomeMessages else emptyList(),
+        miHomeStatus = if (callState != CallState.Active) miHomeStatus else MiHomeNotificationStatus.Connected,
+        onDismissMiHomeMessage = miHomeNotifications::dismiss,
         onPanelAccess = onPanelAccess,
         accessMessage = accessMessage,
         deviceRefresh = deviceRefresh,
@@ -530,6 +532,10 @@ private fun Panel(
         onSetRecuperatorSpeed = { id, speed ->
             touches.tryEmit(Unit)
             scope.launch { recuperators.setSpeed(id, speed) }
+        },
+        onSetRecuperatorSetting = { id, code, on ->
+            touches.tryEmit(Unit)
+            scope.launch { recuperators.setSetting(id, code, on) }
         },
         onToggleBulb = { id ->
             touches.tryEmit(Unit)

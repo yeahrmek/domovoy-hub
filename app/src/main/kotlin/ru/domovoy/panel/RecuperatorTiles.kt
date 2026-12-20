@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import ru.domovoy.core.Device
 import ru.domovoy.core.KnownRecuperators
 import ru.domovoy.core.Reading
+import ru.domovoy.core.Toggle
+import ru.domovoy.integrations.tuya.SETTINGS
 import ru.domovoy.integrations.tuya.TuyaDevices
 import java.time.Instant
 import kotlin.time.Duration.Companion.seconds
@@ -57,6 +59,8 @@ data class RecuperatorTileState(
     /** Relative humidity in percent, to a tenth. Null when none was reported. */
     val humidity: Double?,
     val humidityLastUpdated: Reading,
+    /** Sleep and airflow modes as last reported, keyed by vendor code. */
+    val settings: Map<String, Toggle> = emptyMap(),
     /** What Tuya says about reachability. Null only if a device ever comes back without it. */
     val online: Boolean?,
     /**
@@ -188,6 +192,22 @@ class RecuperatorTiles(
         write(tile, device, issue = { client.setSpeed(id, speed.code) }, reflected = { speed in it.speeds })
     }
 
+    /** Writes sleep or an airflow mode; like speed, only while the unit is on. */
+    suspend fun setSetting(
+        id: String,
+        code: String,
+        on: Boolean,
+    ) {
+        if (id in mutableState.value.pending) return
+        val tile = mutableState.value.tiles.firstOrNull { it.id == id } ?: return
+        val device = known[id] ?: return
+        if (tile.isOn != true || tile.online == false) {
+            commandFailure(id, "Сначала включите бризер")
+            return
+        }
+        write(tile, device, issue = { client.setSetting(id, code, on) }, reflected = { it.settings[code]?.isOn == on })
+    }
+
     /**
      * Sends one command and then reads the device it touched **until that device reports what was
      * written**, or until [CONFIRM_DELAYS] runs out.
@@ -299,6 +319,7 @@ private fun Device.toTile(error: String?): RecuperatorTileState {
         temperatureLastUpdated = temperature?.lastUpdated ?: Reading.Never,
         humidity = humidity?.value,
         humidityLastUpdated = humidity?.lastUpdated ?: Reading.Never,
+        settings = toggles.filterKeys { it in SETTINGS },
         online = online,
         error = error,
     )

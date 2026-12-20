@@ -283,6 +283,43 @@ class TuyaLanClientTest {
     }
 
     @Test
+    fun `an airflow mode writes only its own datapoint and is observable on a following read`() = runBlocking {
+        FakeDevice().use { device ->
+            val client = client(device)
+
+            client.setSetting(DEVICE_ID, "out_mode", true).getOrThrow()
+            client.setSetting(DEVICE_ID, "sleep_mode", true).getOrThrow()
+            val result = client.read(inventory(client)).getOrThrow()
+
+            assertEquals(listOf(mapOf("112" to JsonPrimitive(true)), mapOf("104" to JsonPrimitive(true))), device.controls.map { it.toMap() })
+            assertEquals(true, result.toggles["out_mode"]?.isOn)
+            assertEquals(true, result.toggles["sleep_mode"]?.isOn)
+        }
+    }
+
+    @Test
+    fun `a setting already reported is not sent again`() = runBlocking {
+        FakeDevice().use { device ->
+            client(device).setSetting(DEVICE_ID, "in_mode", true).getOrThrow()
+
+            assertTrue(device.controls.isEmpty())
+        }
+    }
+
+    @Test
+    fun `settings are refused while power is off or for datapoints that are not settings`() = runBlocking {
+        FakeDevice("""{"1":false,"104":false,"111":true,"112":false,"113":false}""").use { device ->
+            val client = client(device)
+
+            assertTrue(client.setSetting(DEVICE_ID, "auto_mode", true).isFailure)
+            assertTrue(client.setSetting(DEVICE_ID, "switch", true).isFailure)
+            assertTrue(client.setSetting(DEVICE_ID, "speed_one", true).isFailure)
+            assertTrue(client.setSetting(DEVICE_ID, "huimidity_one", true).isFailure)
+            assertTrue(device.controls.isEmpty())
+        }
+    }
+
+    @Test
     fun `a lost acknowledgement never causes a control command to be resent`() = runBlocking {
         FakeDevice("""{"1":false,"101":false,"102":false,"103":false}""").use { device ->
             device.closeAfterControl = true

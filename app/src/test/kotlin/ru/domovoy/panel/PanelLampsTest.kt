@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -50,29 +51,30 @@ class PanelLampsTest {
     val compose = createComposeRule()
 
     @Test
-    fun `a room's lamps show individual power icons instead of a count`() {
+    fun `a room's compact light card counts lamps and expanding shows each lamp's power`() {
         compose.setContent { Panel() }
 
         compose.onNodeWithText("Свет").assertIsDisplayed()
-        compose.onNodeWithText("5 из 7").assertDoesNotExist()
+        compose.onNodeWithText("5 из 7").assertIsDisplayed()
+        expand()
         (1..7).forEach { icon(it).assertIsDisplayed().assertWidthIsAtLeast(64.dp).assertHeightIsAtLeast(64.dp) }
         icon(1).assertIsOn()
         icon(7).assertIsOff()
-        expandedLamp(1).assertDoesNotExist()
         compose.onRoot().captureRoboImage(File("build/outputs/lamp-icons/group-light.png"))
     }
 
     @Test
-    fun `each icon toggles only its lamp using confirmed power and leaves the group collapsed`() {
+    fun `each icon toggles only its lamp using confirmed power without opening details`() {
         val bulbs = mutableStateOf(sevenLamps)
         val commands = mutableListOf<String>()
         compose.setContent { Panel(bulbs.value, onToggle = { commands += it }) }
+        expand()
         icon(1).assertIsOn().performClick()
         icon(7).assertIsOff().performClick()
         assertEquals(listOf("light-01", "light-07"), commands)
         icon(1).assertIsOn()
         icon(7).assertIsOff()
-        expandedLamp(1).assertDoesNotExist()
+        compose.onNode(isDialog()).assertDoesNotExist()
         compose.runOnIdle {
             bulbs.value = sevenLamps.copy(tiles = sevenLamps.tiles.map { it.copy(isOn = it.id == "light-07") })
         }
@@ -83,6 +85,7 @@ class PanelLampsTest {
     @Test
     fun `pending disables only its own lamp while a command error remains local and retryable`() {
         compose.setContent { Panel(sevenLamps.copy(pending = setOf("light-01"), commandErrors = mapOf("light-02" to "Нет ответа"))) }
+        expand()
         icon(1).assertIsNotEnabled()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Ждём подтверждения"))
         icon(2).assertIsEnabled()
@@ -94,6 +97,7 @@ class PanelLampsTest {
     @Test
     fun `stopped polling marks every icon and disables cached power controls`() {
         compose.setContent { Panel(sevenLamps.copy(error = "Нет сети", lastPolledAt = Flat.NOW.minusSeconds(3600))) }
+        expand()
         (1..7).forEach {
             icon(it).assertIsNotEnabled()
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Нет обновления"))
@@ -109,6 +113,8 @@ class PanelLampsTest {
                 preferences = CardPreferences(favourites = listOf("lamps:Спальня")),
             )
         }
+        // The compact Home card summarises the group; expanding it shows each lamp's power.
+        compose.onNode(hasContentDescription("Показать лампы", substring = true) and hasAnyAncestor(hasTestTag("section:Главная"))).performClick()
         homeIcon(1).assertIsNotEnabled()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Нет данных"))
         homeIcon(7).assertIsEnabled().assertIsOff()
@@ -119,8 +125,14 @@ class PanelLampsTest {
     @Config(qualifiers = "w360dp-h800dp-port-340dpi")
     fun `small screen and large text wrap the controls without shrinking touch targets`() {
         compose.setContent { Panel(fontScale = 1.5f) }
+        expand()
         (1..7).forEach { icon(it).assertIsDisplayed().assertWidthIsAtLeast(64.dp).assertHeightIsAtLeast(64.dp) }
         compose.onRoot().captureRoboImage(File("build/outputs/lamp-icons/narrow-large-text.png"))
+    }
+
+    /** Compact cards summarise the group; each lamp's power shows once it is expanded. */
+    private fun expand() {
+        compose.onNode(hasContentDescription("Показать лампы", substring = true) and hasAnyAncestor(hasTestTag("section:Спальня"))).performScrollTo().performClick()
     }
 
     private fun icon(number: Int) = compose.onNodeWithContentDescription("Питание лампы: Лампа $number, Спальня")

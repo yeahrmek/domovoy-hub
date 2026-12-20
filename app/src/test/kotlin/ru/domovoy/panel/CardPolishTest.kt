@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -15,6 +16,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -37,14 +40,11 @@ class CardPolishTest {
     val compose = createComposeRule()
 
     @Test
-    fun `home light identifies brightness with an icon and retains its accessible control`() {
+    fun `compact light shows its brightness and details keep the accessible control`() {
         panel()
-        val home = hasAnyAncestor(hasContentDescription("Настроить: Лента, Коридор")) and hasAnyAncestor(hasTestTag("section:Главная"))
-        compose.onNode(hasTestTag("level-label-icon") and home, useUnmergedTree = true).assertIsDisplayed()
-        compose.onNode(hasContentDescription("Яркость") and home).assertIsDisplayed()
-        compose.onNode(hasText("Яркость") and home, useUnmergedTree = true).assertDoesNotExist()
-        compose.onNode(hasText("60%") and home, useUnmergedTree = true).assertIsDisplayed()
-        compose.onNode(hasText("1–100 %") and home, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNode(hasText("60%") and hasAnyAncestor(hasTestTag("section:Главная")), useUnmergedTree = true).assertExists()
+        compose.onNode(hasContentDescription("Настроить: Лента, Коридор") and hasAnyAncestor(hasTestTag("section:Коридор"))).performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Яркость").assertIsDisplayed()
     }
 
     @Test
@@ -54,14 +54,15 @@ class CardPolishTest {
         val card = compose.onNode(hasContentDescription("Настроить: Лента, Коридор") and home).getUnclippedBoundsInRoot()
         val power = compose.onNode(hasContentDescription("Питание: Лента, Коридор") and hasAnyAncestor(hasContentDescription("Настроить: Лента, Коридор")) and home).getUnclippedBoundsInRoot()
         assertTrue((card.bottom - card.top) <= 240.dp, "A simple light should fit within 240 dp: ${(card.bottom - card.top)}")
-        assertTrue((power.right - power.left) >= 64.dp && (power.bottom - power.top) >= 64.dp, "Power target: $power")
+        assertTrue((power.right - power.left).value.roundToInt() >= 64 && (power.bottom - power.top).value.roundToInt() >= 64, "Power target: $power")
     }
 
     @Test
     @Config(qualifiers = "w375dp-h851dp-port-340dpi")
-    fun `room controls keep usable width with large system text`() {
+    fun `detail controls keep usable width with large system text`() {
         panel(room = "Спальня", fontScale = 1.5f)
-        val slider = compose.onNode(hasContentDescription("Яркость") and hasAnyAncestor(hasTestTag("section:Спальня"))).getUnclippedBoundsInRoot()
+        compose.onNode(hasContentDescription("Настроить: Лента, Спальня") and hasAnyAncestor(hasTestTag("section:Спальня"))).performScrollTo().performClick()
+        val slider = compose.onNodeWithContentDescription("Яркость").getUnclippedBoundsInRoot()
         assertTrue((slider.right - slider.left) >= 180.dp, "A room slider needs usable width: ${(slider.right - slider.left)}")
         assertTrue((slider.bottom - slider.top).value.roundToInt() >= 64, "Slider target: $slider")
         compose.onRoot().captureRoboImage("src/test/screenshots/panel-room-narrow.png")
@@ -83,6 +84,36 @@ class CardPolishTest {
         }
         compose.onNodeWithText("—").assertIsDisplayed()
         compose.onNodeWithText("1%").assertDoesNotExist()
+    }
+
+    @Test
+    fun `detail steps share one pill beside the label and leave the slider its full width`() {
+        val sent = mutableListOf<Double>()
+        compose.setContent {
+            MaterialTheme(colorScheme = panelLightScheme, typography = panelTypography) {
+                Surface {
+                    LevelControl(
+                        id = "ac",
+                        value = 22.0,
+                        bounds = ru.domovoy.core.Bounds(16.0, 32.0, 1.0),
+                        onSetValue = { sent += it },
+                        label = "Температура",
+                        unit = "°C",
+                        stepButtons = true,
+                    )
+                }
+            }
+        }
+        val root = compose.onRoot().getUnclippedBoundsInRoot()
+        val slider = compose.onNodeWithContentDescription("Температура").getUnclippedBoundsInRoot()
+        val minus = compose.onNodeWithContentDescription("Уменьшить").getUnclippedBoundsInRoot()
+        val plus = compose.onNodeWithContentDescription("Увеличить").getUnclippedBoundsInRoot()
+        assertTrue(slider.right - slider.left >= root.right - root.left - 1.dp, "Slider $slider in $root")
+        assertTrue(minus.bottom <= slider.top && plus.bottom <= slider.top, "Steps sit above the rail: $minus $plus $slider")
+        listOf(minus, plus).forEach { assertTrue((it.right - it.left).value.roundToInt() >= 64 && (it.bottom - it.top).value.roundToInt() >= 64, "Step target: $it") }
+        compose.onNodeWithContentDescription("Увеличить").performClick()
+        compose.onNodeWithContentDescription("Уменьшить").performClick()
+        kotlin.test.assertEquals(listOf(23.0, 22.0), sent)
     }
 
     @Test
@@ -130,7 +161,8 @@ class CardPolishTest {
         compose.onNodeWithText("Комнаты").performClick()
         compose.onNodeWithContentDescription("Перейти: Спальня").performClick()
         val room = hasAnyAncestor(hasTestTag("section:Спальня"))
-        compose.onNode(hasContentDescription("Показать бризеры: Бризеры, Спальня") and room).performClick()
+        // A narrow room card puts the unit's own icon at its centre; expand through the card's action.
+        compose.onNode(hasContentDescription("Показать бризеры: Бризеры, Спальня") and room).performSemanticsAction(SemanticsActions.OnClick)
         listOf("Низкая", "Средняя", "Высокая").forEach { speed ->
             val action = compose.onNode(hasText(speed) and room).getUnclippedBoundsInRoot()
             assertTrue((action.right - action.left).value.roundToInt() >= 64, "Fan action target: $action")

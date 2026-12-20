@@ -8,13 +8,11 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.assertHeightIsAtLeast
-import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
-import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -29,7 +27,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.RoborazziTaskType
@@ -43,17 +40,18 @@ import org.robolectric.annotation.GraphicsMode
 import ru.domovoy.core.Bounds
 import ru.domovoy.core.Device
 import ru.domovoy.core.DeviceKind
+import ru.domovoy.core.EventProperty
 import ru.domovoy.core.FloatProperty
 import ru.domovoy.core.Mode
 import ru.domovoy.core.OnOff
 import ru.domovoy.core.Range
 import ru.domovoy.core.Reading
+import ru.domovoy.core.Toggle
 import ru.domovoy.panelDarkScheme
 import ru.domovoy.panelLightScheme
 import ru.domovoy.panelTypography
 import java.io.File
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
 @RunWith(RobolectricTestRunner::class)
@@ -78,35 +76,24 @@ class HumidifierUiTest {
     )
 
     @Test
-    fun `humidifier hides intensity under a disclosure while power readings and details stay available`() {
+    fun `compact humidifier toggles power and its details hold readings and intensity`() {
         val powerCommands = mutableListOf<String>()
         val modeCommands = mutableListOf<Triple<String, String, String>>()
         render(onToggle = { powerCommands += it }, onMode = { id, instance, value -> modeCommands += Triple(id, instance, value) })
         cardDescription("Питание: Увлажнитель, Спальня").assertIsOff()
             .performClick()
         assertEquals(listOf("humidifier"), powerCommands)
+        // The compact card summarises both readings on one line and leaves intensity to details.
+        cardTextNode("24 °C · 30%", useUnmergedTree = true).assertExists()
         cardTextNode("Средняя").assertDoesNotExist()
         cardTextNode("Турбо").assertDoesNotExist()
-        capture("card-collapsed-light")
-        cardDescription("Показать уровни: Увлажнитель, Спальня")
-            .assertWidthIsAtLeast(64.dp).assertHeightIsAtLeast(64.dp).performClick()
-        compose.onNode(hasText("Средняя") and isSelected() and roomCard).assertExists()
-        cardTextNode("Турбо").performClick()
-        assertEquals(listOf(Triple("humidifier", "fan_speed", "turbo")), modeCommands)
-        val temperature = cardTextNode("24 °C", useUnmergedTree = true).getUnclippedBoundsInRoot()
-        val humidity = cardTextNode("30%", useUnmergedTree = true).getUnclippedBoundsInRoot()
-        assertTrue(temperature.top == humidity.top && temperature.right < humidity.left)
-        cardTextNode("Температура").assertDoesNotExist()
-        cardTextNode("Влажность").assertDoesNotExist()
         capture("card-light")
-        cardDescription("Скрыть уровни: Увлажнитель, Спальня").performClick()
-        cardTextNode("Турбо").assertDoesNotExist()
-        cardTextNode("30%", useUnmergedTree = true).assertExists()
         cardTextNode("Увлажнитель", useUnmergedTree = true).performTouchInput { click() }
         capture("details-light")
-        compose.onNodeWithText("Температура").assertExists()
+        compose.onNodeWithContentDescription("Температура").assertExists()
         compose.onNode(hasText("Средняя") and isSelected()).assertExists()
-        compose.onNodeWithText("Турбо").assertExists()
+        compose.onNodeWithText("Турбо").performClick()
+        assertEquals(Triple("humidifier", "fan_speed", "turbo"), modeCommands.last())
         compose.onNodeWithText("Низкая").performClick()
         assertEquals(Triple("humidifier", "fan_speed", "low"), modeCommands.last())
         compose.onNodeWithContentDescription("Питание: Увлажнитель, Спальня").performClick()
@@ -115,51 +102,80 @@ class HumidifierUiTest {
 
     @Test
     @Config(qualifiers = "w375dp-h851dp-port-340dpi")
-    fun `humidifier modes wrap with large text and pending commands disable controls in dark theme`() {
+    fun `pending humidifier disables its card power and detail modes in dark theme with large text`() {
         render(dark = true, pending = true, fontScale = 1.5f)
         cardDescription("Питание: Увлажнитель, Спальня").assertIsNotEnabled()
         cardTextNode("Низкая").assertDoesNotExist()
+        cardTextNode("24 °C · 30%", useUnmergedTree = true).assertExists()
         capture("collapsed-narrow-dark-large-text")
-        cardDescription("Показать уровни: Увлажнитель, Спальня").performClick()
-        cardTextNode("Низкая").assertIsNotEnabled()
-        cardTextNode("Турбо").assertIsNotEnabled()
-        val temperature = cardTextNode("24 °C", useUnmergedTree = true).getUnclippedBoundsInRoot()
-        val humidity = cardTextNode("30%", useUnmergedTree = true).getUnclippedBoundsInRoot()
-        assertTrue(temperature.top == humidity.top && temperature.right < humidity.left)
+        cardTextNode("Увлажнитель", useUnmergedTree = true).performTouchInput { click() }
+        compose.onNodeWithText("Низкая").assertIsNotEnabled()
+        compose.onNodeWithText("Турбо").performScrollTo().assertIsNotEnabled()
         capture("pending-narrow-dark-large-text")
     }
 
     @Test
-    fun `direct humidifier target stays visible while modes are collapsed and details control the same target`() {
+    fun `direct humidifier target and modes are controlled from details`() {
         val commands = mutableListOf<Pair<String, Double>>()
         val modes = mutableListOf<Triple<String, String, String>>()
         render(device = directDevice(), onHumidity = { id, target -> commands += id to target }, onMode = { id, instance, value -> modes += Triple(id, instance, value) })
-        cardTextNode("Целевая влажность", useUnmergedTree = true).assertExists()
-        cardTextNode("45%", useUnmergedTree = true).assertExists()
-        cardTextNode("Авто").assertDoesNotExist()
-        cardDescription("Целевая влажность").performSemanticsAction(SemanticsActions.SetProgress) { it(55f) }
-        assertEquals(listOf("humidifier" to 55.0), commands)
+        cardDescription("Целевая влажность").assertDoesNotExist()
         capture("target-collapsed-light")
-        cardDescription("Показать уровни: Увлажнитель, Спальня").performClick()
-        compose.onNode(hasText("Авто") and isSelected() and roomCard).assertExists()
-        cardTextNode("Низкая").performClick()
-        cardTextNode("Авто").performClick()
-        assertEquals(Triple("humidifier", "fan_speed", "auto"), modes.last())
         cardTextNode("Увлажнитель", useUnmergedTree = true).performTouchInput { click() }
-        compose.onNodeWithContentDescription("Целевая влажность").performSemanticsAction(SemanticsActions.SetProgress) { it(60f) }
-        assertEquals("humidifier" to 60.0, commands.last())
+        compose.onNodeWithContentDescription("Целевая влажность").performSemanticsAction(SemanticsActions.SetProgress) { it(55f) }
+        assertEquals(listOf("humidifier" to 55.0), commands)
+        compose.onNode(hasText("Авто") and isSelected()).assertExists()
+        compose.onNodeWithText("Низкая").performClick()
+        compose.onNodeWithText("Авто").performClick()
+        assertEquals(Triple("humidifier", "fan_speed", "auto"), modes.last())
         capture("target-details-light")
+    }
+
+    @Test
+    fun `details lead with an icon-only power action and switch indicator and sound without repeating controls`() {
+        val power = mutableListOf<String>()
+        val switches = mutableListOf<Triple<String, String, Boolean>>()
+        val local = directDevice().copy(
+            toggles = mapOf("indicator" to Toggle(true, reading), "sound" to Toggle(false, reading)),
+            events = mapOf("fault" to EventProperty("ok", reading)),
+        )
+        render(device = local, onToggle = { power += it }, onSwitch = { id, instance, on -> switches += Triple(id, instance, on) })
+        cardTextNode("Увлажнитель", useUnmergedTree = true).performTouchInput { click() }
+        compose.onNodeWithText("Включить").assertDoesNotExist()
+        compose.onNode(hasContentDescription("Питание: Увлажнитель, Спальня") and !roomCard).assertIsOff().performClick()
+        assertEquals(listOf("humidifier"), power)
+        compose.onNodeWithText("Интенсивность").assertExists()
+        compose.onNodeWithText("Вентилятор").assertDoesNotExist()
+        compose.onAllNodes(hasText("Целевая влажность") and !roomCard).assertCountEquals(1)
+        compose.onNodeWithText("Состояние").assertExists()
+        compose.onNodeWithText("В порядке").assertExists()
+        compose.onNode(hasText("Индикатор") and !roomCard).assertIsOn().performClick()
+        compose.onNode(hasText("Звук") and !roomCard).assertIsOff().performClick()
+        assertEquals(listOf(Triple("humidifier", "indicator", false), Triple("humidifier", "sound", true)), switches)
+        capture("switches-details-light")
+    }
+
+    @Test
+    fun `an empty tank is said on the card and in details without a stale-update warning`() {
+        val local = directDevice().copy(events = mapOf("fault" to EventProperty("water_shortage", reading)))
+        render(
+            discovered = DiscoveredPanelState(tiles = listOf(local), localIds = setOf(local.id), localPolledAt = mapOf(local.id to Flat.NOW)),
+        )
+        cardTextNode("Нет воды", useUnmergedTree = true).assertExists()
+        capture("empty-tank-card-light")
+        cardTextNode("Увлажнитель", useUnmergedTree = true).performTouchInput { click() }
+        compose.onNode(hasText("Нет воды") and !roomCard).assertExists()
+        compose.onNode(hasText("Нет обновления", substring = true)).assertDoesNotExist()
     }
 
     @Test
     @Config(qualifiers = "w375dp-h851dp-port-340dpi")
     fun `pending direct target and modes are disabled in dark theme with large text`() {
         render(device = directDevice(), dark = true, pending = true, fontScale = 1.5f)
-        cardDescription("Целевая влажность").assertIsNotEnabled()
-        cardTextNode("45%", useUnmergedTree = true).assertExists()
         capture("target-collapsed-narrow-dark-large-text")
-        cardDescription("Показать уровни: Увлажнитель, Спальня").performClick()
-        cardTextNode("Авто").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+        cardTextNode("Увлажнитель", useUnmergedTree = true).performTouchInput { click() }
+        compose.onNodeWithContentDescription("Целевая влажность").assertIsNotEnabled()
+        compose.onNodeWithText("Авто").performScrollTo().assertIsNotEnabled()
         capture("target-pending-narrow-dark-large-text")
     }
 
@@ -202,8 +218,8 @@ class HumidifierUiTest {
     @Config(qualifiers = "w1204dp-h753dp-land-340dpi")
     fun `unknown climate readings stay unknown and unsupported controls are absent`() {
         render(device = device.copy(properties = emptyMap(), modes = emptyMap(), onOff = null))
-        cardDescription("Температура: —").assertExists()
-        cardDescription("Влажность: —").assertExists()
+        // Both readings are unknown, so the compact card prints a single dash rather than a value.
+        cardTextNode("—", useUnmergedTree = true).assertExists()
         cardDescription("Питание: Увлажнитель, Спальня").assertDoesNotExist()
         cardTextNode("Низкая").assertDoesNotExist()
         cardDescription("Показать уровни: Увлажнитель, Спальня").assertDoesNotExist()
@@ -227,6 +243,7 @@ class HumidifierUiTest {
         onToggle: (String) -> Unit = {},
         onMode: (String, String, String) -> Unit = { _, _, _ -> },
         onHumidity: (String, Double) -> Unit = { _, _ -> },
+        onSwitch: (String, String, Boolean) -> Unit = { _, _, _ -> },
         discovered: DiscoveredPanelState? = null,
     ) {
         compose.setContent {
@@ -242,6 +259,7 @@ class HumidifierUiTest {
                             onToggleDiscovered = onToggle,
                             onSetDiscoveredMode = onMode,
                             onSetDiscoveredHumidity = onHumidity,
+                            onSetDiscoveredToggle = onSwitch,
                         )
                     }
                 }

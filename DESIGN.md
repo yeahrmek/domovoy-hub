@@ -81,7 +81,7 @@ typography:
   label-small: {fontFamily: "Manrope", fontSize: "16sp", lineHeight: "20sp"}
 rounded:
   tile: "12dp"
-  power: "10dp"
+  power: "50%"
   sheet-top: "20dp"
   range-thumb: "50%"
 spacing:
@@ -97,8 +97,9 @@ spacing:
 components:
   home-card: {rounded: "{rounded.tile}", padding: "{spacing.home-content-padding}"}
   power-touch-target: {size: "64dp"}
-  power-disc: {size: "56dp", rounded: "{rounded.power}"}
-  temperature-dial: {size: "210dp"}
+  power-disc: {size: "32dp", rounded: "{rounded.power}"}
+  power-disc-compact: {size: "30dp", rounded: "{rounded.power}"}
+  step-pill: {height: "40dp", segment-touch-target: "64dp"}
   slider-track: {height: "16dp"}
   slider-rail-outline: {height: "18dp"}
   slider-thumb-round: {size: "34dp", rounded: "{rounded.range-thumb}"}
@@ -113,13 +114,13 @@ components:
 
 **Creative North Star: "Orbit controls, neutral White"**
 
-A native Android control panel for short interactions at a hallway wall. The chosen Orbit composition puts a working circular thermostat, curtain controls and light adjustment on Home. The selected White scheme gives it neutral white and grey surfaces, dark readings and lime actions. The range controls use a continuous light-to-rich peach colour scale; the app mark uses the selected lime and peach palette.
+A native Android control panel for short interactions at a hallway wall. Home is a dense grid of small summary cards; rooms carry the working sliders, and details carry every capability. The selected White scheme gives it neutral white and grey surfaces, dark readings and lime actions. The range controls use a continuous light-to-rich peach colour scale; the app mark uses the selected lime and peach palette.
 
 The application follows Android’s light/dark setting: neutral White in light mode and graphite in dark mode, both with lime actions. No separate in-app theme selector is added. The existing Domovoy mark identifies the header and device sheets; its geometry remains intact and its colours follow the lime and peach palette.
 
 **Key Characteristics:**
 
-- Real adjustment on the device card, with full capabilities still available in details.
+- Small Home summaries, real adjustment on room cards, full capabilities in details.
 - Fixed branded navigation above the scrolling Home and room sections.
 - Device illustrations, large readings and explicit command feedback; no reading or connection time labels.
 
@@ -127,9 +128,9 @@ The surface-specific layout and acceptance limits are recorded in [Orbit](docs/d
 
 ## Colors
 
-Filled power and Home buttons use lime `#B3DF5A` with dark `#283D12` glyphs in both themes. Light-theme text and state marks use the darker green `#4C6D13`; dark-theme marks use lime.
+The Home button uses lime `#B3DF5A` with a dark `#283D12` glyph in both themes. Power is a small primary-container disc when confirmed on and a surface-container-high disc when off. Light-theme text and state marks use the darker green `#4C6D13`; dark-theme marks use lime.
 
-Promoted readings, including the thermostat target, use on-surface. Lime identifies active controls and selected navigation. All horizontal range rails and the circular thermostat use the same light-to-rich peach scale, from tertiary-fixed to tertiary-fixed-dim. Peach and lavender do not colour device readings. The app mark uses the selected lime and peach palette. White and grey surface roles separate the page, cards and details; the dark scheme uses graphite surfaces. Context and range labels use on-surface-variant; control outlines use outline, while quiet card borders and dividers use outline-variant.
+Promoted readings, including the target temperature, use on-surface. Lime identifies active controls and selected navigation. All horizontal range rails use the same light-to-rich peach scale, from tertiary-fixed to tertiary-fixed-dim. Peach and lavender do not colour device readings. The app mark uses the selected lime and peach palette. White and grey surface roles separate the page, cards and details; the dark scheme uses graphite surfaces. Context and range labels use on-surface-variant; control outlines use outline, while quiet card borders and dividers use outline-variant.
 
 Home cards normally use surface-container. Device failures may use error-container; stale or shared failures add an error outline. Home and room controls share the same surfaces and sizing. Power is accented only when the state is confirmed on.
 
@@ -145,7 +146,7 @@ Manrope is bundled locally in regular, medium, semibold and bold weights; its OF
 
 The reference device is a portrait wall tablet with approximately 753 × 1204 dp of content space. Navigation stays above the scrolling grid: the app mark and name return Home, the header shows local time, and the next row contains Home, Domonap and the room picker.
 
-Home starts with grouped breezers, climate controls, lights, curtains, then the vacuum and other devices. The curtain is full width at its chosen position. Other cards use two independent columns and their own content heights, with the thermostat retaining its 210 dp dial. Below 600 dp of effective width after font scaling, cards use one column. Home and rooms share this layout. Expanded lamps and breezers stay below their own summary.
+Home starts with grouped breezers, climate controls, lights, curtains, then the vacuum and other devices. The curtain is full width at its chosen position. Home places compact cards (picture, small power disc, name, room and one value) in aligned rows of up to five, at least 144 dp wide each; wide cards and expanded groups take a whole row. Rooms use three independent columns of their own content heights with slightly smaller type; below 600 dp of effective width after font scaling, rooms use one column. Card titles sit on their own line under the picture and power row so narrow cards never break a word. Expanded lamps and breezers stay below their own summary.
 
 Control cards use 16 dp content padding, 8 dp content gaps, a 48 dp device illustration and 64 dp touch targets. Short cards do not stretch to their neighbours. Reading and connection times remain internal.
 
@@ -157,20 +158,20 @@ Home uses flat tonal surfaces with a thin card outline, without decorative shado
 
 ## Shapes
 
-Cards share the tile radius. Power has a rounded square visible surface inside a larger touch target. The thermostat is a circular 270-degree gradient range with a draggable arc and a round position marker; card-level plus/minus buttons are removed. Its centre continues to open device details. Sheets have rounded top corners. Horizontal range controls use a conventional round or oval knob over a continuous gradient rail. Oval is the selected implementation default; Round is the preview alternative.
+Cards share the tile radius. Power has a rounded square visible surface inside a larger touch target. Power is a small circle inside its 64 dp touch target. Sheets have rounded top corners. Horizontal range controls use a conventional round or oval knob over a continuous gradient rail. Oval is the selected implementation default; Round is the preview alternative.
 
 ## Components
 
 Familiar utility actions use 26 dp pictograms inside 64 dp rounded-square targets: refresh, panel protection, Home and curtain endpoints. Device names, rooms, measurements and ambiguous modes retain text. Brightness uses a sun glyph beside its percentage. Icon actions keep full accessible names; busy refresh shows progress inside its button. Simple reading cards combine art and identity in one row, and group devices omit redundant normal-state words. Miniature device art uses only a small light-lime dot for a confirmed on state; power and connectivity glyphs do not overlay it. Bulbs have no dot: their lit illustration conveys power.
 
-- **Home thermostat:** a working 210 dp target dial built from advertised temperature bounds and precision, plus power. Its full 270-degree arc runs light-to-rich peach from the minimum at 135 degrees to the maximum at 405 degrees; a 16 dp round marker locates the target. An unknown reading has no marker. There are no plus/minus buttons on the card. Without advertised bounds, show the reading without inventing adjustment.
+- **Air conditioner:** the room card shows the large target temperature and a horizontal temperature slider from advertised bounds and precision, plus power. Without advertised bounds, show the reading without inventing adjustment.
 - **Curtain:** promoted neutral position, vendor-bounded slider and close/open actions using the actual minimum and maximum.
 - **Lighting:** power and brightness adjustment when supported. Room light groups show one small labelled icon per lamp instead of a lit/total count. Each icon directly toggles its lamp and shows confirmed power, pending commands, unknown readings or errors. Group power and the header disclosure remain available; expanded dimmable lamps expose their own brightness slider. Icons retain 64 dp touch targets and wrap with font scaling. Colours, scenes and other advanced modes remain in details.
 - **Breezer group:** one labelled hardware icon per unit shows confirmed power, unknown power or its own connection failure. Icons open individual details; the header disclosure expands full cards. The compact captions use 14 sp type with 18 sp line height and preserve 64 dp touch targets; cells grow and wrap with system font scaling. Individual errors do not colour the whole summary.
 - **Recuperator:** power, climate readings and available speed controls. Home uses text-only speed buttons without a separate section title or repeated fan icons. Offline/device-error cards show the problem without offering unsupported speed adjustment.
 - **Humidifier:** power, temperature on the left and humidity on the right. A chevron between the readings expands the text-only intensity controls from the advertised modes; they start collapsed. Directly connected Xiaomi units keep a target-humidity slider visible, with their verified 40–80% bounds; choosing a target selects the device’s native automatic humidity mode without changing power. The climate sensor uses the same two readings without visible measurement labels; accessibility retains their full names. Intensity buttons wrap with system font scaling. Details retain labelled readings and all available intensity modes. The same transparent bitmap fixes the body, lid, button, scale and position in both power states. Confirmed-on art adds only a theme-lime indicator and mist, without an on dot; unknown and failed states use the unlit base.
-- **Power:** switch semantics, a lime confirmed-on state and a neutral off state. Pending controls remain visibly disabled. A linked wall switch omits routine power words on its card; the power button carries that state.
-- **Horizontal range control:** local draft, setting label and unit. Percent sliders on cards omit printed bounds; brightness pairs the label with the large current or draft value, showing a dash for an unknown reading. Details retain the printed vendor range. All controls use a conventional round or oval knob and a 64 dp touch area. The whole 16 dp rail has a continuous light-to-rich peach gradient over an 18 dp outlined bed; it has no selected-value fill, ticks or grip marks. The knob has a 1.5 dp outline. Oval is the default; Round is an alternative in the real Compose preview. Brightness and curtain opening retain their own labels and units; the colour scale applies to all sliders without relabelling them as temperatures. Cards have no plus/minus buttons. Device sheets retain optional step controls using vendor precision.
+- **Power:** switch semantics, a 32 dp disc (30 dp on compact cards) with a 20 dp glyph inside a 64 dp touch target, pale-lime primary-container when confirmed on and neutral when off. Details pair the same disc with the action word, Включить or Выключить. Pending controls remain visibly disabled. A linked wall switch omits routine power words on its card; the power button carries that state.
+- **Horizontal range control:** local draft, setting label and unit. Percent sliders on cards omit printed bounds; brightness pairs the label with the large current or draft value, showing a dash for an unknown reading. Details retain the printed vendor range. All controls use a conventional round or oval knob and a 64 dp touch area. The whole 16 dp rail has a continuous light-to-rich peach gradient over an 18 dp outlined bed; it has no selected-value fill, ticks or grip marks. The knob has a 1.5 dp outline. Oval is the default; Round is an alternative in the real Compose preview. Brightness and curtain opening retain their own labels and units; the colour scale applies to all sliders without relabelling them as temperatures. Cards have no plus/minus buttons. Device sheets keep optional steps using vendor precision as one tonal pill, minus and plus split by a hairline, at the end of the label row; the rail keeps its full width and each half keeps a 64 dp touch target.
 - **Navigation and brand:** the app mark, lime Home action, Domonap shortcut and room menu. An unavailable Domonap app is disabled and explained. [PanelBrand](app/src/main/kotlin/ru/domovoy/panel/PanelBrand.kt) chooses the official light/dark mark by the app theme, independently of Android's night setting.
 - **Details:** the same brand, full vendor name, current readings, verified capabilities and a dismiss action. System Back and outside tap dismiss; incoming calls close details and yield to Domonap.
 
@@ -180,8 +181,8 @@ Familiar utility actions use 26 dp pictograms inside 64 dp rounded-square target
 
 - **Do** use on-surface for promoted numbers and light-to-rich peach gradients for range scales.
 - **Do** retain the correct setting name and unit on every range control, including brightness and curtain opening.
-- **Do** place working controls on Home when the device advertises the capability and bounds.
-- **Do** preserve vendor ranges, precision and units in dials, sliders and end actions.
+- **Do** place working controls on room cards when the device advertises the capability and bounds; Home cards stay compact summaries.
+- **Do** preserve vendor ranges, precision and units in sliders, steps and end actions.
 - **Do** retain reading timestamps internally for state validation without printing time labels.
 - **Do** keep wall touch targets at least 64 dp and allow text and rows to grow.
 - **Do** use the app mark in the header and device sheets without tinting it.

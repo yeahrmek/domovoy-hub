@@ -32,7 +32,10 @@ class TileSheetTest {
             sheetActions(SheetSubject.Curtain),
         )
         assertEquals(setOf(SheetAction.Power, SheetAction.Level, SheetAction.Color), sheetActions(SheetSubject.Bulb))
-        assertEquals(setOf(SheetAction.Power, SheetAction.Speed), sheetActions(SheetSubject.Recuperator))
+        assertEquals(
+            setOf(SheetAction.Power, SheetAction.Speed, SheetAction.Mode, SheetAction.Toggle),
+            sheetActions(SheetSubject.Recuperator),
+        )
     }
 
     @Test
@@ -107,6 +110,33 @@ class TileSheetTest {
         assertEquals(FanSpeed.entries, sheet(recuperator, now, groupError = null).fanSpeeds)
         assertTrue(SheetAction.Speed in sheet(recuperator, now, groupError = null).actions)
         assertTrue(SheetAction.Speed !in sheet(offline, now, groupError = null).actions)
+    }
+
+    @Test
+    fun `a recuperator sheet groups airflow, omits humidity presets and offers sleep only while online`() {
+        val read = Reading.At(now)
+        val settings = mapOf(
+            "in_mode" to Toggle(true, read),
+            "out_mode" to Toggle(false, read),
+            "auto_mode" to Toggle(false, read),
+            "huimidity_one" to Toggle(false, read),
+            "huimidity_two" to Toggle(false, read),
+            "huimidity_three" to Toggle(false, read),
+            "sleep_mode" to Toggle(false, read),
+        )
+        val online = sheet(recuperator.copy(settings = settings), now, groupError = null)
+        assertEquals("in_mode", online.modes.getValue("airflow").current)
+        assertEquals(listOf("in_mode", "out_mode", "auto_mode"), online.modes.getValue("airflow").available)
+        assertTrue("humidity_preset" !in online.modes)
+        assertEquals(setOf("sleep_mode"), online.toggles.keys)
+        assertTrue(SheetAction.Mode in online.actions && SheetAction.Toggle in online.actions)
+        assertTrue(online.settingsNeedPower)
+        val conflicting = sheet(recuperator.copy(settings = settings + ("out_mode" to Toggle(true, read))), now, groupError = null)
+        assertNull(conflicting.modes.getValue("airflow").current)
+        val unreported = sheet(recuperator, now, groupError = null)
+        assertTrue(SheetAction.Mode !in unreported.actions && SheetAction.Toggle !in unreported.actions)
+        val gone = sheet(offline.copy(settings = settings), now, groupError = null)
+        assertTrue(SheetAction.Mode !in gone.actions && SheetAction.Toggle !in gone.actions)
     }
 
     @Test
@@ -186,6 +216,28 @@ class TileSheetTest {
         assertEquals("Низкая", sheet.readings[1].value)
         assertEquals("26.4 °C", sheet.readings[2].value)
         assertEquals("41.0 %", sheet.readings[3].value)
+    }
+
+    @Test
+    fun `a sheet does not print what its own controls already show`() {
+        assertEquals(listOf("В комнате"), sheet(ac, now, error = null).printedReadings.map { it.label })
+        assertEquals(
+            listOf("Температура", "Влажность"),
+            sheet(recuperator, now, groupError = null).printedReadings.map { it.label },
+        )
+        assertTrue(sheet(curtain, now, error = null).printedReadings.isEmpty())
+    }
+
+    @Test
+    fun `a power state nobody reported is still written out`() {
+        val sheet = sheet(ac.copy(isOn = null), now, error = null)
+
+        assertEquals("Нет данных", sheet.printedReadings.single { it.label == "Питание" }.value)
+    }
+
+    @Test
+    fun `an offline recuperator still says it has no connection`() {
+        assertEquals("Нет связи", sheet(offline, now, groupError = null).printedReadings.first().value)
     }
 
     @Test

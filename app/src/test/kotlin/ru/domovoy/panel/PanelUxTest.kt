@@ -17,6 +17,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import org.junit.Rule
 import org.junit.Test
@@ -239,11 +240,12 @@ class PanelUxTest {
                         .contains("${lamp.name}: Нет связи")
                 },
             )
-        compose.onNode(hasText("—") and hasAnyAncestor(hasTestTag("card-slot:lamps:Спальня")) and hasAnyAncestor(hasTestTag("section:Спальня"))).assertIsDisplayed()
+        // Compact cards print the failure; the expanded group names it on the lamp's own icon.
+        compose.onNode(hasText("${lamp.name}: Нет связи") and hasAnyAncestor(hasTestTag("section:Спальня"))).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Показать лампы", substring = true) and hasAnyAncestor(hasTestTag("section:Спальня"))).performClick()
         compose.onNode(
             hasContentDescription("Питание лампы: ${lamp.name}, Спальня") and hasAnyAncestor(hasTestTag("section:Спальня")),
         ).assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Ошибка команды: Нет связи"))
-        compose.onNodeWithText("${lamp.name}: Нет связи").assertDoesNotExist()
     }
 
     @Test

@@ -4,11 +4,13 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Test
 import ru.domovoy.core.Device
 import ru.domovoy.core.DeviceKind
+import ru.domovoy.core.Reading
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.SocketAddress
@@ -73,11 +75,57 @@ class XiaomiLanClientTest {
     }
 
     @Test
-    fun `hardware fault and mismatched returned properties cannot become healthy readings`() = runTest {
-        val fault = XiaomiLanClient({ listOf(config) }, { Appliance(token, fault = 1) })
-        assertTrue(fault.read(device).isFailure)
+    fun `water shortage and a removed tank are fresh device state rather than read failures`() = runTest {
+        val healthy = XiaomiLanClient({ listOf(config) }, { Appliance(token) }, { at }).read(device).getOrThrow()
+        assertEquals("ok", healthy.events.getValue("fault").value)
+        val dry = XiaomiLanClient({ listOf(config) }, { Appliance(token, fault = 1) }, { at }).read(device).getOrThrow()
+        assertEquals("water_shortage", dry.events.getValue("fault").value)
+        assertEquals(Reading.At(at), dry.events.getValue("fault").lastUpdated)
+        assertTrue(dry.onOff!!.isOn)
+        assertEquals(55.0, dry.ranges.getValue("humidity").value)
+        val tankless = XiaomiLanClient({ listOf(config) }, { Appliance(token, fault = 2) }).read(device).getOrThrow()
+        assertEquals("tank_removed", tankless.events.getValue("fault").value)
+        val unknown = XiaomiLanClient({ listOf(config) }, { Appliance(token, fault = 9) }).read(device).getOrThrow()
+        assertEquals("error", unknown.events.getValue("fault").value)
+    }
+
+    @Test
+    fun `mismatched returned properties cannot become healthy readings`() = runTest {
         val wrong = XiaomiLanClient({ listOf(config) }, { Appliance(token, wrongProperty = true) })
         assertTrue(wrong.read(device).isFailure)
+    }
+
+    @Test
+    fun `indicator and sound are read as switches when the humidifier reports them`() = runTest {
+        val read = XiaomiLanClient({ listOf(config) }, { Appliance(token) }, { at }).read(device).getOrThrow()
+        assertEquals(true, read.toggles.getValue("sound").isOn)
+        assertEquals(false, read.toggles.getValue("indicator").isOn)
+        assertEquals(Reading.At(at), read.toggles.getValue("indicator").lastUpdated)
+    }
+
+    @Test
+    fun `unsupported indicator and sound stay absent without failing the read`() = runTest {
+        val read = XiaomiLanClient({ listOf(config) }, { Appliance(token, extras = null) }).read(device).getOrThrow()
+        assertTrue(read.toggles.isEmpty())
+        assertEquals("ok", read.events.getValue("fault").value)
+    }
+
+    @Test
+    fun `indicator and sound writes address their own specification services`() = runTest {
+        val requests = mutableListOf<JsonObject>()
+        val client = XiaomiLanClient({ listOf(config.copy(deviceId = "test-device-id")) }, { Appliance(token, requests = requests) })
+        client.setToggle(device.id, "indicator", true).getOrThrow()
+        client.setToggle(device.id, "sound", false).getOrThrow()
+        val written = requests.map { (it["params"] as JsonArray).single().jsonObject }
+        assertEquals(listOf(6 to 1, 5 to 1), written.map { it.getValue("siid").jsonPrimitive.int to it.getValue("piid").jsonPrimitive.int })
+        assertEquals(listOf("true", "false"), written.map { it.getValue("value").jsonPrimitive.content })
+        assertTrue(written.all { it.getValue("did").jsonPrimitive.content == "test-device-id" })
+    }
+
+    @Test
+    fun `unknown switches never open a socket`() = runTest {
+        val client = XiaomiLanClient({ listOf(config) }, { error("Unexpected network access") })
+        assertTrue(client.setToggle(device.id, "child_lock", true).isFailure)
     }
 
     @Test
@@ -116,8 +164,18 @@ class XiaomiLanClientTest {
         private val lostReply: Boolean = false,
         private val fault: Int = 0,
         private val wrongProperty: Boolean = false,
+        /** Indicator, sound and tank properties; null leaves them unsupported, as on an older firmware. */
+        extras: Map<Pair<Int, Int>, JsonPrimitive>? = mapOf(5 to 1 to JsonPrimitive(true), 6 to 1 to JsonPrimitive(false), 7 to 1 to JsonPrimitive(false), 7 to 2 to JsonPrimitive(false)),
     ) : DatagramSocket(null as SocketAddress?) {
         private val protocol = XiaomiMiioProtocol(token)
+        private val values = mapOf(
+            2 to 1 to JsonPrimitive(true),
+            2 to 2 to JsonPrimitive(fault),
+            2 to 5 to JsonPrimitive(4),
+            2 to 6 to JsonPrimitive(55),
+            3 to 1 to JsonPrimitive(42),
+            3 to 7 to JsonPrimitive(23.5),
+        ) + extras.orEmpty()
         private var response = byteArrayOf()
         var closed = false
         var requestCount = 0
@@ -135,16 +193,32 @@ class XiaomiLanClientTest {
                 requests += body
                 requestCount++
                 val id = body.getValue("id")
+                val requested = (body["params"] as JsonArray).map { it.jsonObject }
                 val result = if (body.getValue("method").jsonPrimitive.content == "get_properties") {
-                    val values = listOf(JsonPrimitive(true), JsonPrimitive(fault), JsonPrimitive(4), JsonPrimitive(55), JsonPrimitive(42), JsonPrimitive(23.5))
-                    val properties = values.mapIndexed { index, value ->
-                        val (service, property) = listOf(2 to 1, 2 to 2, 2 to 5, 2 to 6, 3 to 1, 3 to 7)[index]
-                        JsonObject(mapOf("did" to JsonPrimitive(index.toString()), "siid" to JsonPrimitive(service), "piid" to JsonPrimitive(if (wrongProperty) 99 else property), "code" to JsonPrimitive(if (failedProperty) -1 else 0), "value" to value))
-                    }
-                    JsonArray(properties)
+                    JsonArray(
+                        requested.map { property ->
+                            val service = property.getValue("siid").jsonPrimitive.int
+                            val piid = property.getValue("piid").jsonPrimitive.int
+                            val value = values[service to piid]
+                            val code = when {
+                                failedProperty -> -1
+                                value == null -> -4003
+                                else -> 0
+                            }
+                            JsonObject(
+                                buildMap {
+                                    put("did", property.getValue("did"))
+                                    put("siid", JsonPrimitive(service))
+                                    put("piid", JsonPrimitive(if (wrongProperty) 99 else piid))
+                                    put("code", JsonPrimitive(code))
+                                    if (code == 0) put("value", value!!)
+                                },
+                            )
+                        },
+                    )
                 } else {
-                    val property = (body["params"] as JsonArray).single().jsonObject["piid"]!!
-                    JsonArray(listOf(JsonObject(mapOf("siid" to JsonPrimitive(2), "piid" to property, "code" to JsonPrimitive(if (failedProperty) -1 else 0)))))
+                    val property = requested.single()
+                    JsonArray(listOf(JsonObject(mapOf("siid" to property.getValue("siid"), "piid" to property.getValue("piid"), "code" to JsonPrimitive(if (failedProperty) -1 else 0)))))
                 }
                 response = protocol.encodePayload(7, 100, JsonObject(mapOf("id" to id, "result" to result)))
             }

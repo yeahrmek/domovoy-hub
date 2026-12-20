@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -104,7 +105,7 @@ class DiscoveredDevicesUiTest {
         compose.onNodeWithText("Температура").assertDoesNotExist()
         compose.onNodeWithText("Влажность").assertDoesNotExist()
         compose.onNode(hasText("Датчик климата") and onHome).performClick()
-        compose.onNodeWithText("Батарея").assertExists()
+        compose.onNodeWithContentDescription("Батарея").assertExists()
         compose.onNodeWithText("100%").assertExists()
     }
 
@@ -130,11 +131,11 @@ class DiscoveredDevicesUiTest {
         compose.onAllNodesWithText("23.5 °C")[0].assertExists()
         compose.onAllNodesWithText("Умный замок")[0].performClick()
         compose.onNodeWithText("Дверь").assertExists()
-        compose.onNodeWithText("Батарея").assertExists()
+        compose.onNodeWithContentDescription("Батарея").assertExists()
         compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ToggleableState)).assertCountEquals(0)
         compose.onNodeWithText("Открыть").assertDoesNotExist()
         capture("discovered-lock-sheet-light")
-        compose.onNodeWithText("Готово").performClick()
+        compose.dismissSheet()
         compose.onAllNodesWithText("Новое устройство")[0].assertExists()
     }
 

@@ -130,7 +130,10 @@ class DiscoveredDevices(
         }
     }
 
-    /** Sends only a toggle this device advertised; local Xiaomi devices have no toggles. */
+    /**
+     * Sends only a toggle this device advertised. A humidifier's indicator and sound exist only on the
+     * direct connection; other local Xiaomi devices have no toggles.
+     */
     suspend fun setToggle(
         id: String,
         instance: String,
@@ -138,8 +141,17 @@ class DiscoveredDevices(
     ) {
         if (id in mutableState.value.pending) return
         val tile = mutableState.value.tiles.firstOrNull { it.id == id } ?: return
-        if (instance !in discoveredToggles(tile) || xiaomi?.configured(id) == true) return
-        command(id) { client.setToggle(id, instance, on) }
+        val local = xiaomi?.configured(id) == true
+        if (tile.vendorType == HUMIDIFIER) {
+            if (instance !in discoveredToggles(tile) || !local) {
+                mutableState.value = mutableState.value.copy(commandErrors = mutableState.value.commandErrors + (id to "Переключатель недоступен"))
+                return
+            }
+            command(id) { requireNotNull(xiaomi).setToggle(id, instance, on) }
+        } else {
+            if (instance !in discoveredToggles(tile) || local) return
+            command(id) { client.setToggle(id, instance, on) }
+        }
     }
 
     suspend fun setHumidity(id: String, percent: Double) {
@@ -204,7 +216,14 @@ internal fun discoveredModes(tile: Device): Map<String, Mode> = if (tile.vendorT
     emptyMap()
 }
 
-internal fun discoveredToggles(tile: Device): Map<String, Toggle> = if (tile.vendorType in CONTROLLABLE) tile.toggles else emptyMap()
+private const val HUMIDIFIER = "devices.types.humidifier"
+
+/** Advertised toggles; a humidifier offers only the indicator and sound read over the direct connection. */
+internal fun discoveredToggles(tile: Device): Map<String, Toggle> = when (tile.vendorType) {
+    HUMIDIFIER -> tile.toggles.filterKeys { it == "indicator" || it == "sound" }
+    in CONTROLLABLE -> tile.toggles
+    else -> emptyMap()
+}
 
 /** The wardrobe switch drives its room's light; ambiguous inventories never choose an arbitrary lamp. */
 internal fun switchLight(tile: Device, lights: List<BulbTileState>): BulbTileState? {

@@ -9,18 +9,26 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.RoborazziTaskType
+import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,8 +36,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import ru.domovoy.core.Reading
+import ru.domovoy.core.Toggle
 import ru.domovoy.panelDarkScheme
 import ru.domovoy.panelTypography
+import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
@@ -43,14 +53,14 @@ class HomeControlsTest {
     private val open = mutableStateOf<String?>(null)
 
     @Test
-    fun `temperature can be adjusted on home without opening details`() {
+    fun `temperature is adjusted from the compact card's details`() {
         var sent: Pair<String, Double>? = null
         compose.setContent {
             Panel(acs = Flat.acs.copy(tiles = listOf(Flat.acs.tiles.first())), onTemperature = { id, value -> sent = id to value })
         }
-        home(hasContentDescription("Температура") and hasAnyAncestor(hasContentDescription("Настроить: Кондиционер, Зал"))).performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.SetProgress) { it(26f) }
+        home(hasContentDescription("Настроить: Кондиционер, Зал")).performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Температура").assertIsDisplayed().performSemanticsAction(SemanticsActions.SetProgress) { it(26f) }
         assertEquals("ac-01" to 26.0, sent)
-        assertNull(open.value)
     }
 
     @Test
@@ -75,20 +85,21 @@ class HomeControlsTest {
     }
 
     @Test
-    fun `strip brightness is adjustable on home without opening details`() {
+    fun `strip brightness is adjusted from the compact card's details`() {
         var sent: Pair<String, Double>? = null
         compose.setContent {
             Panel(strips = Flat.strips.copy(tiles = listOf(Flat.strips.tiles.first())), onBrightness = { id, value -> sent = id to value })
         }
-        home(hasContentDescription("Яркость") and hasAnyAncestor(hasContentDescription("Настроить: Лента, Коридор"))).performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.SetProgress) { it(35f) }
+        room("Коридор", hasContentDescription("Настроить: Лента, Коридор")).performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Яркость").assertIsDisplayed().performSemanticsAction(SemanticsActions.SetProgress) { it(35f) }
         assertEquals("strip-01" to 35.0, sent)
-        assertNull(open.value)
     }
 
     @Test
-    fun `pending brightness command blocks further home adjustments`() {
+    fun `pending brightness command blocks further adjustments in details`() {
         compose.setContent { Panel(strips = Flat.strips.copy(tiles = listOf(Flat.strips.tiles.first()), pending = setOf("strip-01"))) }
-        home(hasContentDescription("Яркость") and hasAnyAncestor(hasContentDescription("Настроить: Лента, Коридор"))).assertIsNotEnabled()
+        room("Коридор", hasContentDescription("Настроить: Лента, Коридор")).performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Яркость").assertIsNotEnabled()
     }
 
     @Test
@@ -113,6 +124,34 @@ class HomeControlsTest {
         home(hasText("Высокая")).assertIsNotEnabled()
         compose.runOnIdle { power.value = null }
         home(hasText("Высокая")).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `recuperator details choose airflow and sleep only while it is on`() {
+        val read = Reading.At(Flat.NOW)
+        val settings = listOf("in_mode", "out_mode", "auto_mode", "huimidity_one", "huimidity_two", "huimidity_three", "sleep_mode")
+            .associateWith { Toggle(it == "in_mode", read) }
+        val power = mutableStateOf<Boolean?>(true)
+        val sent = mutableListOf<Triple<String, String, Boolean>>()
+        compose.setContent {
+            Panel(
+                recuperators = Flat.recuperators.copy(tiles = listOf(Flat.recuperators.tiles.first().copy(isOn = power.value, settings = settings))),
+                onSetting = { id, code, on -> sent += Triple(id, code, on) },
+            )
+        }
+        compose.runOnIdle { open.value = "xfj-01" }
+        compose.onNode(hasText("Приток") and isSelected()).assertExists()
+        compose.onNode(hasText("Вытяжка")).performScrollTo().performClick()
+        compose.onNode(hasText("Режим влажности")).assertDoesNotExist()
+        compose.onNode(hasText("Сон")).performScrollTo().assertIsOff().performClick()
+        assertEquals(
+            listOf(Triple("xfj-01", "out_mode", true), Triple("xfj-01", "sleep_mode", true)),
+            sent,
+        )
+        compose.onRoot().captureRoboImage(File("build/outputs/recuperator/details-settings-dark.png"), roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record))
+        compose.runOnIdle { power.value = false }
+        compose.onNode(hasText("Рекуперация")).assertIsNotEnabled()
+        compose.onNode(hasText("Сон")).assertIsNotEnabled()
     }
 
     @Test
@@ -192,12 +231,15 @@ class HomeControlsTest {
         compose.onNodeWithText("Связь:", substring = true).assertDoesNotExist()
         home(hasContentDescription(card)).performTouchInput { click(Offset(32.dp.toPx(), 32.dp.toPx())) }
         if (groupedLamp != null) home(hasContentDescription(groupedLamp)).performScrollTo().performClick()
-        compose.onNodeWithText("Готово").assertIsDisplayed()
+        compose.onNode(isDialog()).assertIsDisplayed()
         compose.onNodeWithText(age).assertDoesNotExist()
         compose.onNodeWithText("Только что").assertDoesNotExist()
     }
 
     private fun home(matcher: SemanticsMatcher) = compose.onNode(matcher and hasAnyAncestor(hasTestTag("section:Главная")))
+
+    /** Rooms show the same compact summaries as Home. */
+    private fun room(name: String, matcher: SemanticsMatcher) = compose.onNode(matcher and hasAnyAncestor(hasTestTag("section:$name")))
 
     private fun expandBreezers() {
         home(hasContentDescription("Показать бризеры: Бризеры, Зал")).performScrollTo().performClick()
@@ -215,6 +257,7 @@ class HomeControlsTest {
         onBrightness: (String, Double) -> Unit = { _, _ -> },
         onBulbBrightness: (String, Double) -> Unit = { _, _ -> },
         onSpeed: (String, FanSpeed) -> Unit = { _, _ -> },
+        onSetting: (String, String, Boolean) -> Unit = { _, _, _ -> },
         onToggleBulb: (String) -> Unit = {},
     ) {
         MaterialTheme(colorScheme = panelDarkScheme, typography = panelTypography) {
@@ -225,7 +268,7 @@ class HomeControlsTest {
                     yandexInterval = Flat.YANDEX_INTERVAL, tuyaInterval = Flat.TUYA_INTERVAL,
                     openSheet = open, onSetTemperature = onTemperature, onSetOpen = onOpen,
                     onSetBrightness = onBrightness, onSetBulbBrightness = onBulbBrightness,
-                    onSetRecuperatorSpeed = onSpeed, onToggleBulb = onToggleBulb,
+                    onSetRecuperatorSpeed = onSpeed, onSetRecuperatorSetting = onSetting, onToggleBulb = onToggleBulb,
                 )
             }
         }

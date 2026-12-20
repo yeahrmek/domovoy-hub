@@ -1,6 +1,7 @@
 package ru.domovoy.panel
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,22 +12,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +37,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.dialog
@@ -46,10 +46,14 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import ru.domovoy.R
 import ru.domovoy.core.ColorSetting
 
 /** Dim the background while keeping the panel visible underneath. */
 private const val SCRIM_ALPHA = 0.6f
+
+/** What the dimmed wall around the sheet does when tapped; it is the sheet's only close control. */
+internal const val SHEET_DISMISS = "Скрыть панель"
 
 /** Rounded top corners distinguish the sheet from tiles. */
 private val SHEET_CORNER = 20.dp
@@ -60,8 +64,9 @@ private val SHEET_PADDING = 24.dp
 /** Spacing between readings and control groups. */
 private val SHEET_GAP = 16.dp
 
-/** Fixed label width keeps reading values aligned. */
-private val LABEL_WIDTH = 220.dp
+/** Reading cells: an icon and a value, outlined so they do not read as buttons. */
+private val READING_CORNER = 16.dp
+private val READING_ICON = 28.dp
 
 /** Device details and advertised controls. Stays in the panel composition and closes on calls. */
 @Composable
@@ -89,6 +94,7 @@ internal fun DeviceSheet(
             modifier =
             Modifier.fillMaxSize()
                 .background(MaterialTheme.colorScheme.scrim.copy(alpha = SCRIM_ALPHA))
+                .semantics { contentDescription = SHEET_DISMISS }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -116,7 +122,7 @@ internal fun DeviceSheet(
                 verticalArrangement = Arrangement.spacedBy(SHEET_GAP),
             ) {
                 PanelBrand(compact = true)
-                SheetHeading(sheet, onDismiss)
+                SheetHeading(sheet, onToggle, enabled = !pending)
                 sheet.notUpdating?.let { reason ->
                     Text(
                         text = "Нет обновления: $reason",
@@ -131,9 +137,7 @@ internal fun DeviceSheet(
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
-                sheet.readings.forEach { reading ->
-                    SheetReadingRow(reading, sheet.color.takeIf { reading.label == "Цвет" })
-                }
+                SheetReadings(sheet.printedReadings, sheet.color)
                 if (pending) {
                     Text(
                         "Ждём подтверждения…",
@@ -143,7 +147,6 @@ internal fun DeviceSheet(
                 }
                 SheetControls(
                     sheet = sheet,
-                    onToggle = onToggle,
                     onSetLevel = onSetLevel,
                     onSetMode = onSetMode,
                     onSetToggle = onSetToggle,
@@ -157,15 +160,19 @@ internal fun DeviceSheet(
     }
 }
 
-/** Device identity and the explicit dismiss action. */
+/** Device identity and its power button when it has one. A tap outside, or Back, closes the sheet. */
 @Composable
 private fun SheetHeading(
     sheet: TileSheet,
-    onDismiss: () -> Unit,
+    onToggle: () -> Unit,
+    enabled: Boolean,
 ) {
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(SHEET_GAP),
+    ) {
         TileDeviceArt(sheet.art, active = sheet.isOn == true && sheet.notUpdating == null)
-        Spacer(modifier = Modifier.width(SHEET_GAP))
         Column(modifier = Modifier.weight(1f)) {
             sheet.room?.let { room ->
                 Text(
@@ -176,39 +183,93 @@ private fun SheetHeading(
             }
             Text(text = sheet.name, style = MaterialTheme.typography.headlineMedium)
         }
-        OutlinedButton(onClick = onDismiss, modifier = Modifier.touchable()) {
-            Text(text = "Готово", style = MaterialTheme.typography.titleMedium)
+        // The lit disc is the power state; no "on"/"off" word is needed beside it.
+        if (SheetAction.Power in sheet.actions) {
+            TilePowerButton(
+                deviceName = sheet.name,
+                room = sheet.room,
+                isOn = sheet.isOn == true,
+                mood = mood(sheet.isOn, sheet.notUpdating),
+                onToggle = onToggle,
+                enabled = enabled,
+                large = true,
+            )
         }
     }
 }
 
-/** One reading with its label and value. */
+/** Readings share the sheet's width, wrapping when a device has many. */
 @Composable
-private fun SheetReadingRow(reading: SheetReading, color: ColorSetting? = null) {
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = reading.label,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(LABEL_WIDTH),
-        )
-        if (color?.instance == "rgb" && color.value != null) {
-            Box(
-                Modifier.size(28.dp).background(Color(0xFF000000 or color.value.toLong()), CircleShape)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                    .semantics { contentDescription = "Образец цвета" },
-            )
-            Spacer(Modifier.width(12.dp))
+private fun SheetReadings(readings: List<SheetReading>, color: ColorSetting?) {
+    if (readings.isEmpty()) return
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        readings.forEach { reading ->
+            SheetReadingCell(reading, color.takeIf { reading.label == "Цвет" }, Modifier.weight(1f))
         }
-        Text(text = reading.value, style = MaterialTheme.typography.headlineSmall)
     }
+}
+
+/** An icon names the reading where one is clear; otherwise a short label does. */
+@Composable
+private fun SheetReadingCell(reading: SheetReading, color: ColorSetting?, modifier: Modifier) {
+    val swatch = color?.takeIf { it.instance == "rgb" }?.value
+    val glyph = readingGlyph(reading.label)
+    Row(
+        modifier = modifier.heightIn(min = MIN_TOUCH)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(READING_CORNER))
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        when {
+            swatch != null -> Box(
+                Modifier.size(READING_ICON).background(Color(0xFF000000 or swatch.toLong()), CircleShape)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                    .semantics { contentDescription = reading.label },
+            )
+            glyph != null -> Icon(
+                painter = painterResource(glyph),
+                contentDescription = reading.label,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(READING_ICON),
+            )
+        }
+        if (swatch == null && glyph == null) {
+            Column {
+                Text(
+                    text = reading.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(text = reading.value, style = MaterialTheme.typography.titleLarge)
+            }
+        } else {
+            Text(text = reading.value, style = MaterialTheme.typography.headlineSmall)
+        }
+    }
+}
+
+@DrawableRes
+private fun readingGlyph(label: String): Int? = when (label) {
+    "В комнате", "Температура" -> R.drawable.ic_thermometer
+    "Влажность" -> R.drawable.ic_mode_dry
+    "Батарея" -> R.drawable.ic_battery
+    "Питание" -> R.drawable.ic_power_settings_new
+    "Яркость" -> R.drawable.ic_brightness
+    "Скорость" -> R.drawable.ic_mode_fan
+    "Открытие" -> R.drawable.ic_vertical_shades
+    else -> null
 }
 
 /** Render only the actions advertised by this device. */
 @Composable
 private fun SheetControls(
     sheet: TileSheet,
-    onToggle: () -> Unit,
     onSetLevel: (Double) -> Unit,
     onSetMode: (String, String) -> Unit,
     onSetToggle: (String, Boolean) -> Unit,
@@ -217,36 +278,21 @@ private fun SheetControls(
     onSetSpeed: (FanSpeed) -> Unit,
     enabled: Boolean,
 ) {
-    if (sheet.actions.isEmpty()) return
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     val level = sheet.level
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        if (SheetAction.Power in sheet.actions) {
-            Box(modifier = Modifier.touchable(), contentAlignment = Alignment.CenterStart) {
-                TilePowerButton(
-                    deviceName = sheet.name,
-                    room = sheet.room,
-                    isOn = sheet.isOn == true,
-                    mood = mood(sheet.isOn, sheet.notUpdating),
-                    onToggle = onToggle,
-                    enabled = enabled,
-                )
-            }
-            Spacer(modifier = Modifier.width(SHEET_GAP))
-        }
-        if (level != null) {
-            LevelControl(
-                id = sheet.id,
-                value = level.value,
-                bounds = level.bounds,
-                onSetValue = onSetLevel,
-                modifier = Modifier.weight(1f),
-                stepButtons = true,
-                enabled = enabled,
-                label = sheet.levelLabel,
-                unit = sheet.levelUnit,
-            )
-        }
+    if (level != null) {
+        // The slider prints its own value, so the reading above it is not repeated.
+        LevelControl(
+            id = sheet.id,
+            value = level.value,
+            bounds = level.bounds,
+            onSetValue = onSetLevel,
+            modifier = Modifier.fillMaxWidth(),
+            stepButtons = true,
+            enabled = enabled,
+            label = sheet.levelLabel,
+            unit = sheet.levelUnit,
+            prominentValue = true,
+        )
     }
     // Curtain end actions use vendor bounds, never an assumed 0..100 range.
     val ends = listOf(SheetAction.Open, SheetAction.Close).filter { it in sheet.actions }
@@ -268,11 +314,7 @@ private fun SheetControls(
             }
         }
     }
-    if (SheetAction.Mode in sheet.actions) ModeControls(sheet.modes, onSetMode, enabled)
-    if (SheetAction.Toggle in sheet.actions) ToggleControls(sheet.toggles, onSetToggle, enabled)
-    if (SheetAction.Color in sheet.actions) {
-        ColorControls(sheet.color?.scenes.orEmpty(), onSetRgb = onSetRgb, onSetScene = onSetScene, enabled = enabled, color = sheet.color)
-    }
+    // Speed is the everyday recuperator control, so it precedes the rarer modes.
     if (SheetAction.Speed in sheet.actions) {
         FanSpeedControls(
             speeds = sheet.fanSpeeds,
@@ -280,5 +322,11 @@ private fun SheetControls(
             enabled = enabled && sheet.isOn == true,
             onSetSpeed = onSetSpeed,
         )
+    }
+    val settingsEnabled = enabled && (!sheet.settingsNeedPower || sheet.isOn == true)
+    if (SheetAction.Mode in sheet.actions) ModeControls(sheet.modes, onSetMode, settingsEnabled, sheet.modeTitles)
+    if (SheetAction.Toggle in sheet.actions) ToggleControls(sheet.toggles, onSetToggle, settingsEnabled)
+    if (SheetAction.Color in sheet.actions) {
+        ColorControls(sheet.color?.scenes.orEmpty(), onSetRgb = onSetRgb, onSetScene = onSetScene, enabled = enabled, color = sheet.color)
     }
 }
