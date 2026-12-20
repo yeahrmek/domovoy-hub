@@ -5,6 +5,7 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.time.Duration
 import java.time.Instant
+import kotlin.math.roundToInt
 
 /** One face in one frame: its best family match (if any family is enrolled) and size on screen. */
 data class FrameFace(
@@ -88,9 +89,63 @@ class CallFaces(
     )
 }
 
+/** One face in a logged frame; the box is in screenshot pixels, so it can be re-cropped later. */
+@Serializable
+data class FaceRecord(
+    val left: Int,
+    val top: Int,
+    val right: Int,
+    val bottom: Int,
+    val detection: Float,
+    val name: String? = null,
+    val score: Float? = null,
+)
+
+/** One screenshot attempt; [atMs] counts from the call start, [error] is set when nothing was analysed. */
+@Serializable
+data class FrameRecord(
+    val frame: Int,
+    val atMs: Long,
+    val captureMs: Long,
+    val analysisMs: Long,
+    val faces: List<FaceRecord> = emptyList(),
+    val error: String? = null,
+)
+
+fun frameRecord(
+    frame: Int,
+    atMs: Long,
+    captureMs: Long,
+    analysisMs: Long,
+    faces: List<Pair<DetectedFace, FaceMatch?>> = emptyList(),
+    error: String? = null,
+) = FrameRecord(
+    frame = frame,
+    atMs = atMs,
+    captureMs = captureMs,
+    analysisMs = analysisMs,
+    faces = faces.map { (face, match) ->
+        FaceRecord(
+            left = face.left.roundToInt(),
+            top = face.top.roundToInt(),
+            right = face.right.roundToInt(),
+            bottom = face.bottom.roundToInt(),
+            detection = rounded(face.score),
+            name = match?.name,
+            score = match?.score?.let(::rounded),
+        )
+    },
+    error = error,
+)
+
+private fun rounded(score: Float) = (score * 1000).roundToInt() / 1000f
+
 private val RETENTION: Duration = Duration.ofDays(30)
 
-/** calls.jsonl plus per-call face crops under crops/<epoch millis>/, both kept for 30 days. */
+/**
+ * calls.jsonl plus a folder per call under crops/<epoch millis>/ holding face crops, half-size
+ * frames and frames.jsonl. Everything is kept for 30 days.
+ */
 class FaceLog(
     private val dir: File,
     private val now: () -> Instant,
@@ -104,6 +159,16 @@ class FaceLog(
     fun append(record: CallFaceRecord) {
         dir.mkdirs()
         calls.appendText(Json.encodeToString(record) + "\n")
+    }
+
+    /** Appends to crops/<call start>/frames.jsonl, so frames expire together with their crops. */
+    @Synchronized
+    fun appendFrame(
+        callStart: Instant,
+        record: FrameRecord,
+    ) {
+        val callDir = cropsDir(callStart).apply { mkdirs() }
+        File(callDir, "frames.jsonl").appendText(Json.encodeToString(record) + "\n")
     }
 
     @Synchronized
