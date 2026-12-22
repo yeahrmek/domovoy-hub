@@ -1,5 +1,6 @@
 package ru.domovoy
 
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.os.Build
@@ -10,6 +11,7 @@ import android.view.accessibility.AccessibilityManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -35,20 +37,26 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import ru.domovoy.core.KnownRecuperators
 import ru.domovoy.core.TokenStore
 import ru.domovoy.integrations.domonap.CallState
 import ru.domovoy.integrations.domonap.DomonapCallListener
+import ru.domovoy.integrations.domonap.FamilyAlbum
+import ru.domovoy.integrations.domonap.FamilyFaces
+import ru.domovoy.integrations.domonap.checkFamilyPhoto
 import ru.domovoy.integrations.domonap.domonapCalls
 import ru.domovoy.integrations.tuya.TuyaLanClient
 import ru.domovoy.integrations.tuya.TuyaLanDevice
@@ -67,6 +75,7 @@ import ru.domovoy.kiosk.PanelKiosk
 import ru.domovoy.kiosk.lockTaskChanges
 import ru.domovoy.panel.AdaptivePolling
 import ru.domovoy.panel.CardPreferencesStore
+import ru.domovoy.panel.FamilyFacesDialog
 import ru.domovoy.panel.HumidifierLogStore
 import ru.domovoy.panel.PanelRooms
 import ru.domovoy.panel.QuickAppPicker
@@ -81,6 +90,7 @@ import ru.domovoy.panel.quickApps
 import ru.domovoy.panel.recuperatorRooms
 import ru.domovoy.panel.resetAfterIdle
 import ru.domovoy.panel.returnToHome
+import java.io.File
 import java.time.Instant
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -101,6 +111,46 @@ class MainActivity : ComponentActivity() {
     private val foreground = MutableStateFlow(false)
     private lateinit var kiosk: PanelKiosk
     private var accessOpen by mutableStateOf(false)
+    private var facesOpen by mutableStateOf(false)
+
+    /** Null below Android 11, where the recogniser cannot take screenshots, or without storage. */
+    private val familyFaces by lazy {
+        val dir = getExternalFilesDir("faces")
+        if (dir == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            null
+        } else {
+            FamilyFaces(FamilyAlbum(dir)) { capture ->
+                withContext(Dispatchers.IO) { checkFamilyPhoto(capture, File(dir, "models"), File(captureDir, "checked.jpg")) }
+            }
+        }
+    }
+    private val captureDir get() = File(cacheDir, "captures")
+    private var photoFor: String? = null
+    private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        val name = photoFor
+        photoFor = null
+        val capture = File(captureDir, "capture.jpg")
+        if (taken && name != null && facesOpen) lifecycleScope.launch { familyFaces?.review(name, capture) } else capture.delete()
+    }
+
+    /** The tablet's camera app takes the picture, so the panel needs no camera permission. */
+    private fun takeFamilyPhoto(name: String) {
+        if (domonapCalls.state.value == CallState.Active) return
+        captureDir.mkdirs()
+        photoFor = name
+        try {
+            camera.launch(FileProvider.getUriForFile(this, "$packageName.photos", File(captureDir, "capture.jpg")))
+        } catch (failure: ActivityNotFoundException) {
+            Log.w("MainActivity", "no camera app", failure)
+            photoFor = null
+            familyFaces?.report("Приложение камеры не найдено.")
+        }
+    }
+
+    private fun closeFamilyFaces() {
+        facesOpen = false
+        familyFaces?.discard()
+    }
 
     override fun onResume() {
         super.onResume()
@@ -135,6 +185,8 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         foreground.value = false
         kiosk.background()
+        // Leaving for anything but the camera asks for the PIN again.
+        if (photoFor == null) closeFamilyFaces()
         super.onStop()
     }
 
@@ -159,6 +211,7 @@ class MainActivity : ComponentActivity() {
             domonapCalls.state.collect { call ->
                 if (call == CallState.Active) {
                     accessOpen = false
+                    closeFamilyFaces()
                     kiosk.onCallStarted()
                 } else {
                     kiosk.onCallEnded()
@@ -223,6 +276,28 @@ class MainActivity : ComponentActivity() {
                                 accessOpen = false
                                 kiosk.removeOwner()
                             },
+                            onFamilyFaces = familyFaces?.let { faces ->
+                                {
+                                    accessOpen = false
+                                    kiosk.openFamilyFaces {
+                                        // Photos left by an interrupted capture or a killed process.
+                                        captureDir.deleteRecursively()
+                                        faces.open()
+                                        facesOpen = true
+                                    }
+                                }
+                            },
+                        )
+                    }
+                    familyFaces?.takeIf { facesOpen }?.let { faces ->
+                        val state by faces.state.collectAsState()
+                        FamilyFacesDialog(
+                            state = state,
+                            onTakePhoto = ::takeFamilyPhoto,
+                            onSave = faces::save,
+                            onDiscard = faces::discard,
+                            onDelete = faces::delete,
+                            onDismiss = ::closeFamilyFaces,
                         )
                     }
                 }

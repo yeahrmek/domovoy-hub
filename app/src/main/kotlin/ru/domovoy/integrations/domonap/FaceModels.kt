@@ -17,7 +17,6 @@ import java.time.Instant
 
 private const val DETECTOR_INPUT = 640
 private const val FACE_SIZE = 112
-private val PHOTO_EXTENSIONS = setOf("jpg", "jpeg", "png")
 
 /**
  * InsightFace buffalo_l: SCRFD-10G detector and ArcFace R50 trained on WebFace600K. The weights are
@@ -130,13 +129,11 @@ data class PersonReport(
 class FamilyPhotos(
     private val dir: File,
 ) {
-    private val family = File(dir, "family")
+    private val album = FamilyAlbum(dir)
     private var cached: Pair<List<String>, FamilyGallery>? = null
 
     fun gallery(models: FaceModels): FamilyGallery {
-        val photos = family.listFiles().orEmpty().filter { it.isDirectory }.associate { person ->
-            person.name to person.listFiles().orEmpty().filter { it.extension.lowercase() in PHOTO_EXTENSIONS }.sortedBy { it.name }
-        }
+        val photos = album.members().associate { it.name to it.photos }
         val signature = photos.values.flatten().map { "${it.path}:${it.length()}:${it.lastModified()}" }.sorted()
         cached?.takeIf { it.first == signature }?.let { return it.second }
 

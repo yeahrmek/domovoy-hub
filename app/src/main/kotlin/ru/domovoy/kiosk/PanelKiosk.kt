@@ -148,6 +148,21 @@ internal class PanelKiosk(
         }
     }
 
+    /**
+     * Asks for the tablet's PIN when it has one. Without a screen lock the photos open to anyone at the
+     * wall, which is acceptable only while the recogniser logs and never opens a door.
+     */
+    fun openFamilyFaces(open: () -> Unit) {
+        if (!keyguard.isDeviceSecure && !destroyed && foreground && !callActive()) {
+            mutableState.value = state.value.copy(error = null)
+            open()
+            return
+        }
+        authorize("Лица семьи") { failure ->
+            if (failure == null) open() else mutableState.value = state.value.copy(error = failure)
+        }
+    }
+
     @Suppress("DEPRECATION")
     fun removeOwner() {
         authorize("Снять управление планшетом") { failure ->
