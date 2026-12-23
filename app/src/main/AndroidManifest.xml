@@ -8,6 +8,10 @@
     <!-- Select Wi-Fi explicitly for Tuya LAN while a VPN is active. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Family reference photos, taken only while the panel's camera screen is open. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
     <!-- Explicit launcher packages keep app discovery scoped to the household app list. -->
     <queries>
         <package android:name="com.domonap.app" />
@@ -73,17 +77,6 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
-
-        <!-- Lets the tablet's camera app write one family photo into the panel's cache. -->
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.photos"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/photo_paths" />
-        </provider>
 
         <!-- Log-only face recogniser for Domonap calls; see docs/domonap.md. Only the system may
              bind it (BIND_ACCESSIBILITY_SERVICE), and the user enables it in Settings. -->

@@ -95,8 +95,10 @@ see, add or delete photos, which is acceptable only while the recogniser just lo
 authentication before a match could ever open a door. These photos are separate from Domonap's
 `Аватары для входа`: they are never sent to Domonap and do not affect which doors it opens.
 
-- The tablet's camera app takes the picture and writes it to the panel's cache through a
-  `FileProvider`, so the panel has no camera permission. That app is on the kiosk allowlist.
+- The panel takes the picture itself (CameraX, since 2026-12-23), with an oval frame for the face over
+  the preview. It starts with the front camera. Android asks for the camera permission once. The
+  camera runs only while that screen is open, and the screen closes after two minutes. The preview
+  is mirrored; the saved photo is not, because faces in the call video are not mirrored either.
 - An existing photo can be chosen instead (2026-12-23) in Android's photo picker, which hands over
   only that photo, so the panel has no storage permission. The original stays where it was. The
   picker is not on the kiosk allowlist, so in protected mode the panel offers only the camera.
@@ -104,13 +106,16 @@ authentication before a match could ever open a door. These photos are separate 
   person then sees a preview and saves or discards it.
 - A saved photo is upright, has no camera metadata, and goes to `family/<name>/<ms>.jpg`. The next
   call uses it. Family photos have no retention limit; they stay until deleted.
-- An incoming call, or leaving the panel for anything but the camera or picker, closes the section
+- An incoming call, or leaving the panel for anything but the picker, closes the section
   and drops an unsaved photo.
 
-Unit tests cover names, storage, the photo rules, the PIN and the dialog. On the tablet (2026-12-22)
-the section opened, and Samsung Camera started from it and returned after a cancel. The photo picker
-did the same on 2026-12-23.
-**Not yet checked on the tablet:** taking or choosing a real photo and saving it, and the PIN prompt.
+Unit tests cover names, storage, the photo rules, the PIN, the dialog and the camera screen's layout.
+On the tablet the section opened (2026-12-22), a photo chosen in the picker was saved, and cancelling
+Android's camera prompt returned to the section with a message (2026-12-23). The same day the live
+preview, taking a picture and switching cameras both ways worked, and closing the screen released the
+camera.
+**Not yet checked on the tablet:** the face check and saving after an in-panel photo, the camera
+prompt in protected mode, and the PIN prompt.
 
 ### Recent calls on the panel (2026-12-23)
 

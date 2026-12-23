@@ -7,6 +7,7 @@ androidxCore = "1.19.0"
 androidxLifecycle = "2.11.0"
 androidxActivity = "1.13.0"
 androidxSecurity = "1.1.0"
+androidxCamera = "1.7.0"
 composeBom = "2026.08.00"
 coroutines = "1.11.0"
 okhttp = "5.4.0"
@@ -23,6 +24,9 @@ roborazzi = "1.73.0"
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
 androidx-lifecycle-runtime-ktx = { module = "androidx.lifecycle:lifecycle-runtime-ktx", version.ref = "androidxLifecycle" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidxActivity" }
+# Family reference photos taken inside the panel, with a face frame over the preview.
+androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "androidxCamera" }
+androidx-camera-view = { module = "androidx.camera:camera-view", version.ref = "androidxCamera" }
 # Required by AGENTS.md for keystore-backed credential storage; deprecated upstream.
 androidx-security-crypto = { module = "androidx.security:security-crypto", version.ref = "androidxSecurity" }
 
