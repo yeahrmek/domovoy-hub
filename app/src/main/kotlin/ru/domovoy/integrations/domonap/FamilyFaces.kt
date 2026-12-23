@@ -55,7 +55,7 @@ class FamilyAlbum(
 }
 
 sealed interface PhotoCheck {
-    /** [photo] is an upright copy without the camera's metadata. */
+    /** [photo] is an upright copy without the original's metadata. */
     data class Ready(
         val photo: File,
     ) : PhotoCheck
@@ -77,7 +77,7 @@ data class FacePhoto(
     val photo: File,
 )
 
-/** Enrolment for the log-only recogniser: check a camera photo, then store it once it is confirmed. */
+/** Enrolment for the log-only recogniser: check a new photo, then store it once it is confirmed. */
 class FamilyFaces(
     private val album: FamilyAlbum,
     private val check: suspend (File) -> PhotoCheck,
@@ -90,13 +90,16 @@ class FamilyFaces(
         mutableState.value = FamilyFacesState(members = album.members())
     }
 
+    /** Checks [capture] after [fetch] has filled it, and always deletes it. */
     suspend fun review(
         name: String,
         capture: File,
+        fetch: suspend (File) -> Unit = {},
     ) {
         discard()
         mutableState.value = state.value.copy(checking = true, message = null)
         val result = try {
+            fetch(capture)
             check(capture)
         } catch (e: CancellationException) {
             throw e
@@ -148,7 +151,7 @@ fun photoProblem(faces: List<DetectedFace>): String? = when {
     else -> null
 }
 
-/** Decodes upright (ImageDecoder applies the camera's rotation), checks the face and writes [output]. */
+/** Decodes upright (ImageDecoder applies the stored rotation), checks the face and writes [output]. */
 @RequiresApi(Build.VERSION_CODES.P)
 fun checkFamilyPhoto(
     capture: File,

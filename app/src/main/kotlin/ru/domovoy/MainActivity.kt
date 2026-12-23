@@ -11,6 +11,7 @@ import android.view.accessibility.AccessibilityManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,13 +43,16 @@ import androidx.lifecycle.lifecycleScope
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import ru.domovoy.core.KnownRecuperators
 import ru.domovoy.core.TokenStore
@@ -91,6 +95,7 @@ import ru.domovoy.panel.recuperatorRooms
 import ru.domovoy.panel.resetAfterIdle
 import ru.domovoy.panel.returnToHome
 import java.io.File
+import java.io.IOException
 import java.time.Instant
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -126,11 +131,38 @@ class MainActivity : ComponentActivity() {
     }
     private val captureDir get() = File(cacheDir, "captures")
     private var photoFor: String? = null
+    private var photoReview: Job? = null
     private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
         val name = photoFor
         photoFor = null
-        val capture = File(captureDir, "capture.jpg")
-        if (taken && name != null && facesOpen) lifecycleScope.launch { familyFaces?.review(name, capture) } else capture.delete()
+        if (!taken || !reviewPhoto(name)) File(captureDir, "capture.jpg").delete()
+    }
+
+    /** Android's own picker hands over the one chosen photo, so the panel needs no storage permission. */
+    private val photoPicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { chosen ->
+        val name = photoFor
+        photoFor = null
+        if (chosen != null) {
+            reviewPhoto(name) { capture ->
+                // A cloud photo may still be downloading.
+                withTimeoutOrNull(30.seconds) {
+                    runInterruptible(Dispatchers.IO) {
+                        captureDir.mkdirs()
+                        contentResolver.openInputStream(chosen).use { input -> capture.outputStream().use { checkNotNull(input).copyTo(it) } }
+                    }
+                } ?: throw IOException("the chosen photo took too long to load")
+            }
+        }
+    }
+
+    /** False when the section was closed meanwhile, for example by a call. */
+    private fun reviewPhoto(
+        name: String?,
+        fetch: suspend (File) -> Unit = {},
+    ): Boolean {
+        if (name == null || !facesOpen) return false
+        photoReview = lifecycleScope.launch { familyFaces?.review(name, File(captureDir, "capture.jpg"), fetch) }
+        return true
     }
 
     /** The tablet's camera app takes the picture, so the panel needs no camera permission. */
@@ -147,8 +179,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun pickFamilyPhoto(name: String) {
+        if (domonapCalls.state.value == CallState.Active) return
+        if (kiosk.state.value.locked) {
+            // The picker is not on the kiosk allowlist, so Android would silently refuse to open it.
+            familyFaces?.report("В режиме защиты можно только сфотографировать.")
+            return
+        }
+        photoFor = name
+        try {
+            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        } catch (failure: ActivityNotFoundException) {
+            Log.w("MainActivity", "no photo picker", failure)
+            photoFor = null
+            familyFaces?.report("Выбор фото на этом планшете недоступен.")
+        }
+    }
+
     private fun closeFamilyFaces() {
         facesOpen = false
+        photoReview?.cancel()
         familyFaces?.discard()
     }
 
@@ -185,7 +235,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         foreground.value = false
         kiosk.background()
-        // Leaving for anything but the camera asks for the PIN again.
+        // Leaving for anything but the camera or picker asks for the PIN again.
         if (photoFor == null) closeFamilyFaces()
         super.onStop()
     }
@@ -294,6 +344,7 @@ class MainActivity : ComponentActivity() {
                         FamilyFacesDialog(
                             state = state,
                             onTakePhoto = ::takeFamilyPhoto,
+                            onPickPhoto = ::pickFamilyPhoto,
                             onSave = faces::save,
                             onDiscard = faces::discard,
                             onDelete = faces::delete,

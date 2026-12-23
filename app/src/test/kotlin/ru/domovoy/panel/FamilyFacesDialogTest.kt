@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -40,6 +41,7 @@ class FamilyFacesDialogTest {
     val folder = TemporaryFolder()
 
     private val taken = mutableListOf<String>()
+    private val picked = mutableListOf<String>()
     private val deleted = mutableListOf<File>()
     private val decisions = mutableListOf<String>()
 
@@ -50,27 +52,32 @@ class FamilyFacesDialogTest {
 
     private fun show(state: FamilyFacesState) = compose.setContent {
         MaterialTheme(colorScheme = panelLightScheme, typography = panelTypography) {
-            FamilyFacesDialog(state, taken::add, { decisions += "save" }, { decisions += "discard" }, deleted::add, { decisions += "close" })
+            FamilyFacesDialog(state, taken::add, picked::add, { decisions += "save" }, { decisions += "discard" }, deleted::add, { decisions += "close" })
         }
     }
 
     @Test
-    fun `a new person needs a usable name before the camera opens`() {
+    fun `a new person needs a usable name before a photo is taken or chosen`() {
         show(FamilyFacesState())
         compose.onNodeWithText("Сфотографировать").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Выбрать фото").assertIsNotEnabled()
         compose.onNodeWithText("Имя").performTextInput("a/b")
         compose.onNodeWithText("Сфотографировать").assertIsNotEnabled()
         compose.onNodeWithText("a/b").performTextReplacement(" Мама ")
         compose.onNodeWithText("Сфотографировать").assertIsEnabled().performClick()
         assertEquals(listOf("Мама"), taken)
+        compose.onNodeWithText("Выбрать фото").assertIsEnabled().performClick()
+        assertEquals(listOf("Мама"), picked)
     }
 
     @Test
     fun `an enrolled person gets another photo and deletion takes two taps`() {
         val stored = photo("1.jpg")
         show(FamilyFacesState(members = listOf(FamilyMember("Мама", listOf(stored)))))
-        compose.onNodeWithText("Добавить фото: Мама").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Сфотографировать: Мама").performScrollTo().performClick()
         assertEquals(listOf("Мама"), taken)
+        compose.onNodeWithContentDescription("Выбрать фото: Мама").performScrollTo().performClick()
+        assertEquals(listOf("Мама"), picked)
 
         compose.onNodeWithText("Удалить").performScrollTo().performClick()
         assertEquals(emptyList(), deleted)

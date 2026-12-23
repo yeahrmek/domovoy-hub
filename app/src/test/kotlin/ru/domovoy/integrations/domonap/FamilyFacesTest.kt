@@ -65,6 +65,35 @@ class FamilyFacesTest {
     }
 
     @Test
+    fun `a chosen photo is copied before it is checked`() = runTest {
+        val faces = faces { capture -> PhotoCheck.Ready(file("checked.jpg").apply { writeText(capture.readText()) }) }
+
+        faces.review("Mum", File(dir, "capture.jpg")) {
+            assertTrue(faces.state.value.checking)
+            it.writeText("chosen")
+        }
+        faces.save()
+
+        assertEquals("chosen", faces.state.value.members.single().photos.single().readText())
+        assertFalse(File(dir, "capture.jpg").exists())
+    }
+
+    @Test
+    fun `a chosen photo that cannot be read is reported and leaves no copy`() = runTest {
+        val faces = faces()
+
+        faces.review("Mum", File(dir, "capture.jpg")) {
+            it.writeText("half")
+            throw IOException("gone")
+        }
+
+        assertFalse(faces.state.value.checking)
+        assertNull(faces.state.value.candidate)
+        assertNotNull(faces.state.value.message)
+        assertFalse(File(dir, "capture.jpg").exists())
+    }
+
+    @Test
     fun `a discarded photo leaves no copy`() = runTest {
         val faces = faces()
         faces.review("Mum", file("capture.jpg"))
