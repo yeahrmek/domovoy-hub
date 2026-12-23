@@ -1,5 +1,7 @@
 package ru.domovoy.integrations.domonap
 
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -102,6 +104,24 @@ class FamilyFacesTest {
 
         assertNull(faces.state.value.candidate)
         assertFalse(File(dir, "checked.jpg").exists())
+    }
+
+    @Test
+    fun `closing the section while a photo is checked leaves no copy`() = runTest {
+        lateinit var review: Job
+        val faces = faces {
+            // The check itself cannot be interrupted, so it still finishes and writes its copy.
+            review.cancel()
+            PhotoCheck.Ready(file("checked.jpg"))
+        }
+
+        review = launch { faces.review("Mum", file("capture.jpg")) }
+        review.join()
+
+        assertNull(faces.state.value.candidate)
+        assertFalse(faces.state.value.checking)
+        assertFalse(File(dir, "checked.jpg").exists())
+        assertFalse(File(dir, "capture.jpg").exists())
     }
 
     @Test

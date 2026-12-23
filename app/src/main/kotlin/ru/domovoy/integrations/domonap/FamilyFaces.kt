@@ -5,8 +5,13 @@ import android.graphics.ImageDecoder
 import android.os.Build
 import androidx.annotation.RequiresApi
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import java.io.File
 
 private val PHOTO_EXTENSIONS = setOf("jpg", "jpeg", "png")
@@ -100,7 +105,8 @@ class FamilyFaces(
         mutableState.value = state.value.copy(checking = true, message = null)
         val result = try {
             fetch(capture)
-            check(capture)
+            // The check cannot be interrupted, so wait for the copy it writes and remove it below.
+            withContext(NonCancellable) { check(capture) }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -109,6 +115,8 @@ class FamilyFaces(
             capture.delete()
             mutableState.value = state.value.copy(checking = false)
         }
+        if (!currentCoroutineContext().isActive && result is PhotoCheck.Ready) result.photo.delete()
+        currentCoroutineContext().ensureActive()
         mutableState.value = when (result) {
             is PhotoCheck.Ready -> state.value.copy(candidate = FacePhoto(name, result.photo))
             is PhotoCheck.Rejected -> state.value.copy(message = result.reason)

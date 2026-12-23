@@ -1,8 +1,10 @@
 package ru.domovoy
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
@@ -39,7 +41,6 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
@@ -82,6 +83,7 @@ import ru.domovoy.kiosk.PanelKiosk
 import ru.domovoy.kiosk.lockTaskChanges
 import ru.domovoy.panel.AdaptivePolling
 import ru.domovoy.panel.CardPreferencesStore
+import ru.domovoy.panel.FaceCamera
 import ru.domovoy.panel.FamilyFacesDialog
 import ru.domovoy.panel.HumidifierLogStore
 import ru.domovoy.panel.PanelRooms
@@ -138,10 +140,15 @@ class MainActivity : ComponentActivity() {
     private val captureDir get() = File(cacheDir, "captures")
     private var photoFor: String? = null
     private var photoReview: Job? = null
-    private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+    private var cameraFor by mutableStateOf<String?>(null)
+    private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val name = photoFor
         photoFor = null
-        if (!taken || !reviewPhoto(name)) File(captureDir, "capture.jpg").delete()
+        when {
+            !facesOpen -> Unit
+            granted -> cameraFor = name
+            else -> familyFaces?.report("Нет доступа к камере. Разрешите его в настройках Android для приложения «${getString(R.string.app_name)}».")
+        }
     }
 
     /** Android's own picker hands over the one chosen photo, so the panel needs no storage permission. */
@@ -161,27 +168,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** False when the section was closed meanwhile, for example by a call. */
+    /** Does nothing when the section was closed meanwhile, for example by a call. */
     private fun reviewPhoto(
         name: String?,
         fetch: suspend (File) -> Unit = {},
-    ): Boolean {
-        if (name == null || !facesOpen) return false
+    ) {
+        if (name == null || !facesOpen) return
         photoReview = lifecycleScope.launch { familyFaces?.review(name, File(captureDir, "capture.jpg"), fetch) }
-        return true
     }
 
-    /** The tablet's camera app takes the picture, so the panel needs no camera permission. */
     private fun takeFamilyPhoto(name: String) {
         if (domonapCalls.state.value == CallState.Active) return
-        captureDir.mkdirs()
-        photoFor = name
-        try {
-            camera.launch(FileProvider.getUriForFile(this, "$packageName.photos", File(captureDir, "capture.jpg")))
-        } catch (failure: ActivityNotFoundException) {
-            Log.w("MainActivity", "no camera app", failure)
-            photoFor = null
-            familyFaces?.report("Приложение камеры не найдено.")
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            cameraFor = name
+        } else {
+            photoFor = name
+            cameraPermission.launch(Manifest.permission.CAMERA)
         }
     }
 
@@ -204,6 +206,7 @@ class MainActivity : ComponentActivity() {
 
     private fun closeFamilyFaces() {
         facesOpen = false
+        cameraFor = null
         photoReview?.cancel()
         familyFaces?.discard()
     }
@@ -246,7 +249,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         foreground.value = false
         kiosk.background()
-        // Leaving for anything but the camera or picker asks for the PIN again.
+        // Leaving for anything but the picker or the camera permission asks for the PIN again.
         if (photoFor == null) closeFaces()
         super.onStop()
     }
@@ -367,6 +370,16 @@ class MainActivity : ComponentActivity() {
                             onDelete = faces::delete,
                             onDismiss = ::closeFamilyFaces,
                         )
+                        cameraFor?.let { name ->
+                            FaceCamera(
+                                photo = File(captureDir, "capture.jpg"),
+                                onTaken = {
+                                    cameraFor = null
+                                    reviewPhoto(name)
+                                },
+                                onClose = { cameraFor = null },
+                            )
+                        }
                     }
                     if (callsOpen) {
                         val calls by produceState<Result<List<LoggedCall>>?>(null) {
