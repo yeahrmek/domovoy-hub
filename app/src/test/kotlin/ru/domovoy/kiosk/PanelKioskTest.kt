@@ -315,13 +315,13 @@ class PanelKioskTest {
     fun `family faces open only after the PIN succeeds`() {
         prepareOwner()
         var opened = 0
-        kiosk.openFamilyFaces { opened++ }
+        kiosk.openFaces("Лица семьи") { opened++ }
         assertEquals(0, opened)
         authentication.last()("Проверка отменена")
         assertEquals(0, opened)
         assertEquals("Проверка отменена", kiosk.state.value.error)
 
-        kiosk.openFamilyFaces { opened++ }
+        kiosk.openFaces("Лица семьи") { opened++ }
         authentication.last()(null)
         assertEquals(1, opened)
     }
@@ -329,7 +329,7 @@ class PanelKioskTest {
     @Test
     fun `family faces open without authentication when the tablet has no screen lock`() {
         var opened = 0
-        kiosk.openFamilyFaces { opened++ }
+        kiosk.openFaces("Лица семьи") { opened++ }
         assertEquals(1, opened)
         assertTrue(authentication.isEmpty())
         assertNull(kiosk.state.value.error)
@@ -339,7 +339,7 @@ class PanelKioskTest {
     fun `family faces stay closed during a call when the tablet has no screen lock`() {
         callActive = true
         var opened = 0
-        kiosk.openFamilyFaces { opened++ }
+        kiosk.openFaces("Лица семьи") { opened++ }
         assertEquals(0, opened)
         assertNotNull(kiosk.state.value.error)
     }

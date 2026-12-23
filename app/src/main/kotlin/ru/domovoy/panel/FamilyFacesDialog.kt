@@ -3,6 +3,7 @@ package ru.domovoy.panel
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -157,18 +158,23 @@ private fun AddPhotoButton(
     }
 }
 
+/** Takes its full [size] while loading, so lists around it do not jump. */
 @Composable
-private fun Photo(
+internal fun Photo(
     file: File,
     size: Dp,
     description: String,
+    sampleSize: Int = 2,
+    contentScale: ContentScale = ContentScale.Crop,
 ) {
     val image by produceState<ImageBitmap?>(null, file) {
         value = withContext(Dispatchers.IO) {
-            BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = 2 })?.asImageBitmap()
+            BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sampleSize })?.asImageBitmap()
         }
     }
-    image?.let {
-        Image(it, description, Modifier.size(size).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+    Box(Modifier.size(size)) {
+        image?.let {
+            Image(it, description, Modifier.size(size).clip(RoundedCornerShape(12.dp)), contentScale = contentScale)
+        }
     }
 }
