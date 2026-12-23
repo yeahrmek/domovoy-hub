@@ -83,25 +83,30 @@ codes, and analysis errors.
 Retune both from real calls. The rule is not safe to arm as it stands. A single RGB intercom camera
 cannot rule out a printed photo or a phone screen, and the door is the shared entrance.
 
-### Family photos taken on the panel (2026-12-22)
+### Family photos added on the panel (2026-12-22)
 
 **Защита → Лица семьи** adds and deletes the recogniser's reference photos, on Android 11 or newer.
 It asks for the tablet's PIN if one is set. On a tablet without a screen lock, anyone at the wall can
-see, add or delete photos, which is acceptable only while the recogniser just logs. Require authentication before a match could ever open a door. These photos are separate from Domonap's `Аватары для входа`:
-they are never sent to Domonap and do not affect which doors it opens.
+see, add or delete photos, which is acceptable only while the recogniser just logs. Require
+authentication before a match could ever open a door. These photos are separate from Domonap's
+`Аватары для входа`: they are never sent to Domonap and do not affect which doors it opens.
 
 - The tablet's camera app takes the picture and writes it to the panel's cache through a
   `FileProvider`, so the panel has no camera permission. That app is on the kiosk allowlist.
+- An existing photo can be chosen instead (2026-12-23) in Android's photo picker, which hands over
+  only that photo, so the panel has no storage permission. The original stays where it was. The
+  picker is not on the kiosk allowlist, so in protected mode the panel offers only the camera.
 - The recogniser's own detector checks the photo: exactly one face, at least 112 px wide. The
   person then sees a preview and saves or discards it.
 - A saved photo is upright, has no camera metadata, and goes to `family/<name>/<ms>.jpg`. The next
   call uses it. Family photos have no retention limit; they stay until deleted.
-- An incoming call, or leaving the panel for anything but the camera, closes the section and drops
-  an unsaved photo.
+- An incoming call, or leaving the panel for anything but the camera or picker, closes the section
+  and drops an unsaved photo.
 
 Unit tests cover names, storage, the photo rules, the PIN and the dialog. On the tablet (2026-12-22)
-the section opened, and Samsung Camera started from it and returned after a cancel.
-**Not yet checked on the tablet:** taking and saving a real photo, and the PIN prompt.
+the section opened, and Samsung Camera started from it and returned after a cancel. The photo picker
+did the same on 2026-12-23.
+**Not yet checked on the tablet:** taking or choosing a real photo and saving it, and the PIN prompt.
 
 ## Tablet update and silent ringtone diagnosis (2026-11-08)
 

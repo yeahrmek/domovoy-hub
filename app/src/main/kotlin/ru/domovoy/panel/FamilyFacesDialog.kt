@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -42,11 +43,12 @@ import ru.domovoy.integrations.domonap.FamilyFacesState
 import ru.domovoy.integrations.domonap.familyName
 import java.io.File
 
-/** Reference photos for the log-only Domonap recogniser. Opened only after the tablet's PIN. */
+/** Reference photos for the log-only Domonap recogniser. See PanelKiosk.openFamilyFaces for access. */
 @Composable
 internal fun FamilyFacesDialog(
     state: FamilyFacesState,
     onTakePhoto: (String) -> Unit,
+    onPickPhoto: (String) -> Unit,
     onSave: () -> Unit,
     onDiscard: () -> Unit,
     onDelete: (File) -> Unit,
@@ -95,9 +97,13 @@ internal fun FamilyFacesDialog(
                                         }
                                     }
                                 }
-                                TextButton(onClick = { onTakePhoto(member.name) }, modifier = Modifier.heightIn(min = 64.dp)) { Text("Добавить фото: ${member.name}") }
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    AddPhotoButton("Сфотографировать", member.name, onTakePhoto)
+                                    AddPhotoButton("Выбрать фото", member.name, onPickPhoto)
+                                }
                             }
                         }
+                        Text("Новый человек", style = MaterialTheme.typography.titleMedium)
                         OutlinedTextField(
                             value = newName,
                             onValueChange = { newName = it },
@@ -106,12 +112,9 @@ internal fun FamilyFacesDialog(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        TextButton(
-                            onClick = { familyName(newName)?.let(onTakePhoto) },
-                            enabled = familyName(newName) != null,
-                            modifier = Modifier.heightIn(min = 64.dp),
-                        ) {
-                            Text("Сфотографировать")
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AddPhotoButton("Сфотографировать", familyName(newName), onTakePhoto)
+                            AddPhotoButton("Выбрать фото", familyName(newName), onPickPhoto)
                         }
                     }
                 }
@@ -136,6 +139,22 @@ internal fun FamilyFacesDialog(
             }
         },
     )
+}
+
+/** The same labels repeat for every person, so a screen reader also hears whose photo it adds. */
+@Composable
+private fun AddPhotoButton(
+    label: String,
+    name: String?,
+    onAdd: (String) -> Unit,
+) {
+    TextButton(
+        onClick = { name?.let(onAdd) },
+        enabled = name != null,
+        modifier = Modifier.heightIn(min = 64.dp).semantics { name?.let { contentDescription = "$label: $it" } },
+    ) {
+        Text(label)
+    }
 }
 
 @Composable
