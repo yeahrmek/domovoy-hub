@@ -14,11 +14,15 @@ import kotlin.test.assertTrue
 class CallFacesTest {
     private val start = Instant.parse("2026-12-17T18:00:00Z")
 
+    private var shots = 0
+
+    /** A different picture of the face each time, unless [embedding] says otherwise. */
     private fun face(
         name: String?,
         score: Float,
         widthPx: Int = 120,
-    ) = FrameFace(match = name?.let { FaceMatch(it, score) }, widthPx = widthPx)
+        embedding: FloatArray = FloatArray(16).also { it[shots++] = 1f },
+    ) = FrameFace(match = name?.let { FaceMatch(it, score) }, widthPx = widthPx, embedding = embedding)
 
     @Test
     fun `a family member matching in three frames is who the rule would open for`() {
@@ -39,6 +43,44 @@ class CallFacesTest {
         call.addFrame(emptyList())
 
         assertNull(call.finish(start, status = "ok").wouldOpenFor)
+    }
+
+    @Test
+    fun `a still picture shown in several frames counts once`() {
+        val call = CallFaces(start)
+        val still = floatArrayOf(1f, 0f)
+        call.addFrame(listOf(face("Mum", 0.64f, embedding = still)))
+        call.addFrame(listOf(face("Mum", 0.55f, embedding = floatArrayOf(0f, 1f))))
+        // The same picture again, a little different after scaling.
+        repeat(3) { call.addFrame(listOf(face("Mum", 0.63f, embedding = floatArrayOf(1f, 0.05f)))) }
+
+        val record = call.finish(start, status = "ok")
+
+        assertEquals(5, record.frames)
+        assertEquals(2, record.framesAboveThreshold["Mum"])
+        assertNull(record.wouldOpenFor)
+    }
+
+    @Test
+    fun `frames follow each other quickly until the rule is met, then once a second`() {
+        val call = CallFaces(start)
+        assertEquals(0, call.pauseMs(sinceShotMs = 650))
+        assertEquals(300, call.pauseMs(sinceShotMs = 100))
+
+        repeat(2) { call.addFrame(listOf(face("Mum", 0.6f))) }
+        assertEquals(0, call.pauseMs(sinceShotMs = 650))
+
+        call.addFrame(listOf(face("Mum", 0.6f)))
+        assertEquals(1_000, call.pauseMs(sinceShotMs = 650))
+    }
+
+    @Test
+    fun `a second face makes the frames quick again`() {
+        val call = CallFaces(start)
+        repeat(3) { call.addFrame(listOf(face("Mum", 0.6f))) }
+        call.addFrame(listOf(face("Mum", 0.6f), face(null, 0f)))
+
+        assertEquals(0, call.pauseMs(sinceShotMs = 650))
     }
 
     @Test
