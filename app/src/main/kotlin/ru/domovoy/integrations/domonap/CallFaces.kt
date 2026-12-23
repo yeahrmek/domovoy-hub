@@ -157,7 +157,30 @@ fun frameRecord(
 
 private fun rounded(score: Float) = (score * 1000).roundToInt() / 1000f
 
-private val RETENTION: Duration = Duration.ofDays(30)
+/** A saved picture of a call: a whole frame, or one [isFace] crop from it with its best family match. */
+data class CallPicture(
+    val file: File,
+    val frame: Int,
+    val isFace: Boolean,
+    val match: FaceMatch?,
+)
+
+data class LoggedCall(
+    val record: CallFaceRecord,
+    val pictures: List<CallPicture>,
+)
+
+private val FRAME_FILE = Regex("""frame-(\d+)\.jpg""")
+private val CROP_FILE = Regex("""(\d+)-\d+(?:-(.+?)-(-?\d+\.\d+))?\.jpg""")
+
+private fun callPicture(file: File): CallPicture? {
+    FRAME_FILE.matchEntire(file.name)?.let { return CallPicture(file, it.groupValues[1].toInt(), isFace = false, match = null) }
+    val (frame, name, score) = CROP_FILE.matchEntire(file.name)?.destructured ?: return null
+    return CallPicture(file, frame.toInt(), isFace = true, match = score.toFloatOrNull()?.let { FaceMatch(name, it) })
+}
+
+const val RETENTION_DAYS = 30L
+private val RETENTION: Duration = Duration.ofDays(RETENTION_DAYS)
 
 /**
  * calls.jsonl plus a folder per call under crops/<epoch millis>/ holding face crops, half-size
@@ -186,6 +209,18 @@ class FaceLog(
     ) {
         val callDir = cropsDir(callStart).apply { mkdirs() }
         File(callDir, "frames.jsonl").appendText(Json.encodeToString(record) + "\n")
+    }
+
+    /** Newest first. A line that is still being written is left out. */
+    fun recent(): List<LoggedCall> {
+        if (!calls.exists()) return emptyList()
+        return calls.readLines().mapNotNull { line ->
+            runCatching {
+                val record = Json.decodeFromString<CallFaceRecord>(line)
+                val pictures = cropsDir(Instant.parse(record.startedAt)).listFiles().orEmpty().mapNotNull(::callPicture)
+                LoggedCall(record, pictures.sortedWith(compareBy({ it.frame }, { it.isFace }, { it.file.name })))
+            }.getOrNull()
+        }.asReversed()
     }
 
     @Synchronized

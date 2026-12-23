@@ -28,6 +28,7 @@ internal fun KioskSettings(
     onRemoveOwner: () -> Unit = {},
     /** Null where the recogniser cannot run. */
     onFamilyFaces: (() -> Unit)? = null,
+    onRecentCalls: (() -> Unit)? = null,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -54,6 +55,9 @@ internal fun KioskSettings(
                     }
                     onFamilyFaces?.let {
                         TextButton(onClick = it, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) { Text("Лица семьи") }
+                    }
+                    onRecentCalls?.let {
+                        TextButton(onClick = it, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) { Text("Недавние звонки") }
                     }
                     Text("Входящие звонки Domonap доступны без PIN-кода. Включение защиты и выход подтверждаются PIN-кодом блокировки экрана планшета.")
                     state.problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }

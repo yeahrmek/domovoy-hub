@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -58,8 +59,10 @@ import ru.domovoy.core.KnownRecuperators
 import ru.domovoy.core.TokenStore
 import ru.domovoy.integrations.domonap.CallState
 import ru.domovoy.integrations.domonap.DomonapCallListener
+import ru.domovoy.integrations.domonap.FaceLog
 import ru.domovoy.integrations.domonap.FamilyAlbum
 import ru.domovoy.integrations.domonap.FamilyFaces
+import ru.domovoy.integrations.domonap.LoggedCall
 import ru.domovoy.integrations.domonap.checkFamilyPhoto
 import ru.domovoy.integrations.domonap.domonapCalls
 import ru.domovoy.integrations.tuya.TuyaLanClient
@@ -84,6 +87,7 @@ import ru.domovoy.panel.HumidifierLogStore
 import ru.domovoy.panel.PanelRooms
 import ru.domovoy.panel.QuickAppPicker
 import ru.domovoy.panel.QuickAppStore
+import ru.domovoy.panel.RecentCallsDialog
 import ru.domovoy.panel.TuyaPoll
 import ru.domovoy.panel.YandexPoll
 import ru.domovoy.panel.closeOnCall
@@ -97,6 +101,7 @@ import ru.domovoy.panel.returnToHome
 import java.io.File
 import java.io.IOException
 import java.time.Instant
+import java.time.ZoneId
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -117,6 +122,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var kiosk: PanelKiosk
     private var accessOpen by mutableStateOf(false)
     private var facesOpen by mutableStateOf(false)
+    private var callsOpen by mutableStateOf(false)
 
     /** Null below Android 11, where the recogniser cannot take screenshots, or without storage. */
     private val familyFaces by lazy {
@@ -202,6 +208,11 @@ class MainActivity : ComponentActivity() {
         familyFaces?.discard()
     }
 
+    private fun closeFaces() {
+        callsOpen = false
+        closeFamilyFaces()
+    }
+
     override fun onResume() {
         super.onResume()
         kiosk.resume()
@@ -236,7 +247,7 @@ class MainActivity : ComponentActivity() {
         foreground.value = false
         kiosk.background()
         // Leaving for anything but the camera or picker asks for the PIN again.
-        if (photoFor == null) closeFamilyFaces()
+        if (photoFor == null) closeFaces()
         super.onStop()
     }
 
@@ -261,7 +272,7 @@ class MainActivity : ComponentActivity() {
             domonapCalls.state.collect { call ->
                 if (call == CallState.Active) {
                     accessOpen = false
-                    closeFamilyFaces()
+                    closeFaces()
                     kiosk.onCallStarted()
                 } else {
                     kiosk.onCallEnded()
@@ -329,12 +340,18 @@ class MainActivity : ComponentActivity() {
                             onFamilyFaces = familyFaces?.let { faces ->
                                 {
                                     accessOpen = false
-                                    kiosk.openFamilyFaces {
+                                    kiosk.openFaces("Лица семьи") {
                                         // Photos left by an interrupted capture or a killed process.
                                         captureDir.deleteRecursively()
                                         faces.open()
                                         facesOpen = true
                                     }
+                                }
+                            },
+                            onRecentCalls = familyFaces?.let {
+                                {
+                                    accessOpen = false
+                                    kiosk.openFaces("Недавние звонки") { callsOpen = true }
                                 }
                             },
                         )
@@ -350,6 +367,14 @@ class MainActivity : ComponentActivity() {
                             onDelete = faces::delete,
                             onDismiss = ::closeFamilyFaces,
                         )
+                    }
+                    if (callsOpen) {
+                        val calls by produceState<Result<List<LoggedCall>>?>(null) {
+                            value = withContext(Dispatchers.IO) {
+                                runCatching { FaceLog(checkNotNull(getExternalFilesDir("faces")), Instant::now).recent() }
+                            }
+                        }
+                        RecentCallsDialog(calls, ZoneId.systemDefault(), onDismiss = { callsOpen = false })
                     }
                 }
             }

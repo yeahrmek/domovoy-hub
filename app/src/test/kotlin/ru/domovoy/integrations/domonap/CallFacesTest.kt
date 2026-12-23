@@ -184,4 +184,40 @@ class CallFacesTest {
         val statuses = File(dir, "calls.jsonl").readLines().map { Json.decodeFromString<CallFaceRecord>(it).status }
         assertEquals(listOf("fresh"), statuses)
     }
+
+    @Test
+    fun `recent calls come newest first with their pictures in the order they were taken`(
+        @TempDir dir: File,
+    ) {
+        val log = FaceLog(dir) { start }
+        val later = start.plusSeconds(3600)
+        log.append(CallFaces(start).finish(start, status = "ok"))
+        log.append(CallFaces(later).finish(later, status = "ok"))
+        val pictures = log.cropsDir(later).apply { mkdirs() }
+        listOf("frame-10.jpg", "frame-2.jpg", "2-0-Анна-Мария-0.61.jpg", "2-1-Папа--0.05.jpg", "10-0.jpg", "frames.jsonl")
+            .forEach { File(pictures, it).writeText("x") }
+
+        val calls = log.recent()
+
+        assertEquals(listOf(later.toString(), start.toString()), calls.map { it.record.startedAt })
+        assertEquals(
+            listOf("frame-2.jpg", "2-0-Анна-Мария-0.61.jpg", "2-1-Папа--0.05.jpg", "frame-10.jpg", "10-0.jpg"),
+            calls.first().pictures.map { it.file.name },
+        )
+        assertEquals(listOf(null, FaceMatch("Анна-Мария", 0.61f), FaceMatch("Папа", -0.05f), null, null), calls.first().pictures.map { it.match })
+        assertEquals(listOf(false, true, true, false, true), calls.first().pictures.map { it.isFace })
+        assertTrue(calls.last().pictures.isEmpty())
+    }
+
+    @Test
+    fun `a half-written log line does not hide the other calls`(
+        @TempDir dir: File,
+    ) {
+        val log = FaceLog(dir) { start }
+        assertTrue(log.recent().isEmpty())
+        log.append(CallFaces(start).finish(start, status = "ok"))
+        File(dir, "calls.jsonl").appendText("{\"startedAt\":")
+
+        assertEquals(1, log.recent().size)
+    }
 }

@@ -112,6 +112,16 @@ the section opened, and Samsung Camera started from it and returned after a canc
 did the same on 2026-12-23.
 **Not yet checked on the tablet:** taking or choosing a real photo and saving it, and the PIN prompt.
 
+### Recent calls on the panel (2026-12-23)
+
+**Защита → Недавние звонки** shows `calls.jsonl` on the tablet, newest first: local time, duration,
+result, best score per person, and the saved frames and face crops. A tap enlarges a picture. It
+only reads the log, and it opens and closes under the same rules as **Лица семьи**. Without a screen
+lock anyone at the wall can therefore see the pictures, strangers' faces included, for 30 days.
+
+On the tablet (2026-12-23) the list, an enlarged picture and the way back worked with real logged calls.
+**Not yet checked on the tablet:** a call with match scores, and closing on an incoming call.
+
 ## Tablet update and silent ringtone diagnosis (2026-11-08)
 
 After a physical call showed notification buttons without sound or video, the installed base APK
