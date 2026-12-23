@@ -7,18 +7,29 @@ import java.time.Duration
 import java.time.Instant
 import kotlin.math.roundToInt
 
-/** One face in one frame: its best family match (if any family is enrolled) and size on screen. */
-data class FrameFace(
+/** One face in one frame: its best family match (if any family is enrolled), size on screen and embedding. */
+class FrameFace(
     val match: FaceMatch?,
     val widthPx: Int,
+    val embedding: FloatArray,
 )
 
 /**
  * The rule being measured, never acted on: a single face matching one family member at
- * [MATCH_THRESHOLD] or above in [MATCHING_FRAMES] frames. Tune from the log, not from benchmarks.
+ * [MATCH_THRESHOLD] or above in [MATCHING_FRAMES] different pictures. Tune from the log, not from benchmarks.
  */
 const val MATCH_THRESHOLD = 0.5f
 const val MATCHING_FRAMES = 3
+
+/**
+ * At or above this a face is the same picture again, such as Domonap's still preview or frozen video.
+ * On the logged calls the repeated preview scored 0.994 and more, different live frames 0.85 at most.
+ */
+private const val SAME_PICTURE = 0.97f
+
+/** Android 13 refuses screenshots less than 333 ms apart. */
+private const val MIN_SHOT_INTERVAL_MS = 400L
+private const val CONFIDENT_PAUSE_MS = 1_000L
 
 @Serializable
 data class CallFaceRecord(
@@ -45,7 +56,7 @@ class CallFaces(
     private var maxFaces = 0
     private var largestFace = 0
     private val bestScores = mutableMapOf<String, Float>()
-    private val above = mutableMapOf<String, Int>()
+    private val above = mutableMapOf<String, MutableList<FloatArray>>()
     private val failures = mutableMapOf<String, Int>()
 
     val frameCount: Int get() = frames
@@ -60,10 +71,17 @@ class CallFaces(
             bestScores[match.name] = maxOf(bestScores[match.name] ?: match.score, match.score)
         }
         // Counted per frame, from the best-scoring face, so one frame never counts twice.
-        faces.mapNotNull { it.match }.maxByOrNull { it.score }?.takeIf { it.score >= MATCH_THRESHOLD }?.let {
-            above[it.name] = (above[it.name] ?: 0) + 1
-        }
+        val (best, match) = faces.mapNotNull { face -> face.match?.let { face to it } }.maxByOrNull { it.second.score } ?: return
+        if (match.score < MATCH_THRESHOLD) return
+        val counted = above.getOrPut(match.name) { mutableListOf() }
+        if (counted.none { similarity(it, best.embedding) >= SAME_PICTURE }) counted += best.embedding
     }
+
+    /** A second face (someone following in) blocks the rule. */
+    private fun wouldOpenFor(): String? = above.filterValues { it.size >= MATCHING_FRAMES }.keys.singleOrNull()?.takeIf { maxFaces == 1 }
+
+    /** How long to wait for the next frame: hardly at all until the rule is met. */
+    fun pauseMs(sinceShotMs: Long): Long = if (wouldOpenFor() != null) CONFIDENT_PAUSE_MS else (MIN_SHOT_INTERVAL_MS - sinceShotMs).coerceAtLeast(0)
 
     fun addFailure(reason: String) {
         failures[reason] = (failures[reason] ?: 0) + 1
@@ -81,10 +99,9 @@ class CallFaces(
         maxFacesInFrame = maxFaces,
         largestFacePx = largestFace,
         bestScores = bestScores.toMap(),
-        framesAboveThreshold = above.toMap(),
+        framesAboveThreshold = above.mapValues { it.value.size },
         threshold = MATCH_THRESHOLD,
-        // A second face (someone following in) blocks the rule.
-        wouldOpenFor = above.filterValues { it >= MATCHING_FRAMES }.keys.singleOrNull()?.takeIf { maxFaces == 1 },
+        wouldOpenFor = wouldOpenFor(),
         captureFailures = failures.toMap(),
     )
 }

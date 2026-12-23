@@ -25,8 +25,7 @@ It does not mention liveness or photo-attack protection. One Google Play review 
 ### Log-only recogniser on the panel
 
 `DomonapFaceService` is an accessibility service that **only logs**. While `domonapCalls` reports a
-call, it takes one screenshot a second, up to 30 per call, through
-`AccessibilityService.takeScreenshot`. Each frame goes through two InsightFace `buffalo_l` models:
+call, it takes screenshots, up to 90 per call, through `AccessibilityService.takeScreenshot`. Each frame goes through two InsightFace `buffalo_l` models:
 - `det_10g.onnx`, the SCRFD-10G detector, on a 640-pixel letterbox;
 - `w600k_r50.onnx`, ArcFace R50 trained on WebFace600K, on a five-point aligned 112x112 crop.
 
@@ -39,9 +38,12 @@ Two had a face in most frames, at up to 320 px wide, and three had none. Two ins
 upright and centred. So screenshots do carry Domonap's video, and detection and alignment work on
 it. Why the three calls showed no face is unknown; the frames had not been saved yet.
 
-Frames arrived about every two seconds, not one: the Dec 18 call got 11 frames in 23 seconds. The
-most likely cause is about a second of analysis per frame on top of the one-second wait. Per-frame
-timings are now logged to confirm this.
+Until 2026-12-23 frames arrived about every 1.65 seconds: 0.5 s of analysis and 0.1 s of capture
+(measured on frames without a face; about 0.7 s of analysis with one), then a fixed one-second wait.
+The logged calls lasted 2–23 seconds, so most got one to ten frames. There is no fixed wait now
+until the rule below is met; after that it waits one second between frames, to keep watching for a
+second face. Android 13 on this tablet refuses screenshots less than 333 ms apart. The expected
+0.6–0.8 s per frame, and the effect of the extra work on Domonap's video, are not yet measured.
 
 **Still unverified:**
 - matching scores, which need family photos in `family/`;
@@ -77,7 +79,9 @@ Record status values:
 codes, and analysis errors.
 
 `wouldOpenFor` names the person the rule **would** pick, as a measurement; nothing acts on it:
-- one family member scores at least `MATCH_THRESHOLD` (0.5) in `MATCHING_FRAMES` (3) frames;
+- one family member scores at least `MATCH_THRESHOLD` (0.5) in `MATCHING_FRAMES` (3) different
+  pictures. Domonap opens a call with a still preview that stays up for several frames; a repeated
+  picture counts once, also in `framesAboveThreshold`. Records before 2026-12-23 counted every frame;
 - no frame shows a second face.
 
 Retune both from real calls. The rule is not safe to arm as it stands. A single RGB intercom camera

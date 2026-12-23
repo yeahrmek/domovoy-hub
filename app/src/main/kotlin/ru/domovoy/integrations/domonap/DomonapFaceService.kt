@@ -26,13 +26,12 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
-private const val FRAME_INTERVAL_MS = 1_000L
-private const val MAX_FRAMES = 30
+private const val MAX_FRAMES = 90
 
 /**
  * Log-only face recogniser for Domonap calls. While a call notification is up it screenshots the
- * screen once a second (30 at most), matches faces against family photos and appends one record
- * per call to faces/calls.jsonl. Frames, crops and per-frame timings go to the call's folder so the
+ * screen, matches faces against family photos and appends one record per call to faces/calls.jsonl.
+ * It takes frames as fast as it can analyse them, slowing down after a confident match. Frames, crops and per-frame timings go to the call's folder so the
  * call can be re-scored offline later. It never opens the door, draws nothing and does not touch the call.
  * Files live in the app's external files dir so adb can reach them on release builds.
  */
@@ -100,8 +99,8 @@ class DomonapFaceService : AccessibilityService() {
                         val analysedAt = System.nanoTime()
                         runCatching { analyse(models, gallery, image, File(callDir, frame.toString())) }
                             .onSuccess { faces ->
-                                call.addFrame(faces.map { (face, match) -> FrameFace(match, face.width.roundToInt()) })
-                                logFrame(frameRecord(frame, atMs, captureMs, elapsedMs(analysedAt), faces))
+                                call.addFrame(faces.map { it.second })
+                                logFrame(frameRecord(frame, atMs, captureMs, elapsedMs(analysedAt), faces.map { (face, seen) -> face to seen.match }))
                             }.onFailure {
                                 val reason = "analysis: ${it.javaClass.simpleName}"
                                 call.addFailure(reason)
@@ -109,7 +108,7 @@ class DomonapFaceService : AccessibilityService() {
                             }
                         image.recycle()
                     }
-                    delay(FRAME_INTERVAL_MS)
+                    delay(call.pauseMs(elapsedMs(shotAt)))
                 }
                 // Keep the record open until the call ends so it carries the real end time.
                 awaitCancellation()
@@ -125,14 +124,15 @@ class DomonapFaceService : AccessibilityService() {
         gallery: FamilyGallery,
         image: Bitmap,
         cropPrefix: File,
-    ): List<Pair<DetectedFace, FaceMatch?>> = models.detect(image).mapIndexed { index, face ->
+    ): List<Pair<DetectedFace, FrameFace>> = models.detect(image).mapIndexed { index, face ->
         val aligned = models.align(image, face)
-        val match = gallery.bestMatch(models.embed(aligned))
+        val embedding = models.embed(aligned)
+        val match = gallery.bestMatch(embedding)
         val label = match?.let { "-${it.name}-${String.format(Locale.ROOT, "%.2f", it.score)}" }.orEmpty()
         cropPrefix.parentFile?.mkdirs()
         runCatching { File("${cropPrefix.path}-$index$label.jpg").outputStream().use { aligned.compress(Bitmap.CompressFormat.JPEG, 90, it) } }
         aligned.recycle()
-        face to match
+        face to FrameFace(match, face.width.roundToInt(), embedding)
     }
 
     /** Half-size frame, enough to re-run detection offline (the detector sees a quarter-size letterbox). */

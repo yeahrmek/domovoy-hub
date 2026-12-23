@@ -34,6 +34,12 @@ private fun dot(
     b: FloatArray,
 ): Float = a.indices.sumOf { (a[it] * b[it]).toDouble() }.toFloat()
 
+/** Cosine similarity of two embeddings. */
+fun similarity(
+    a: FloatArray,
+    b: FloatArray,
+): Float = dot(normalized(a), normalized(b))
+
 private fun normalized(v: FloatArray): FloatArray {
     val norm = sqrt(dot(v, v))
     return if (norm == 0f) v else FloatArray(v.size) { v[it] / norm }
